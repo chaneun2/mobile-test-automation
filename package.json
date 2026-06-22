@@ -1,24 +1,22 @@
 {
-  "name": "lotte-card-automation",
+  "name": "automation-loca-android",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test:pay": "node --import tsx/esm Pay/pay.ts",
+    "test:auth": "node --import tsx/esm Auth/login.ts",
+    "test:pay:all": "node --import tsx/esm run-all.ts Pay/pay.ts",
+    "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "//": "디바이스 여러 대일 때: npm run test:pay --device=R3CW70JR8LH",
+  "dependencies": {
+    "playwright": "^1.53.0",
+    "webdriverio": "^9.15.0"
+  },
   "devDependencies": {
-    "@types/mocha": "^10.0.10",
-    "@types/node": "^25.9.3",
-    "@wdio/cli": "^9.29.0",
-    "@wdio/local-runner": "^9.29.0",
-    "@wdio/mocha-framework": "^9.29.0",
-    "@wdio/spec-reporter": "^9.29.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^6.0.3",
-    "webdriverio": "^9.29.0"
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
   }
 }
