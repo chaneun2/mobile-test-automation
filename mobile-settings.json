@@ -10,4 +10,4 @@
     "appium:appActivity": ".base.NewIntroActivity",
     "appium:noReset": true
   }
-}
+} //옵션값

@@ -74,7 +74,7 @@ if (
     const nameInput = await driver.$('id=com.lcacApp:id/editTextName');
     await nameInput.waitForDisplayed();
     await nameInput.click();
-    await nameInput.setValue(userName);
+    await nameInput.setValue(userName); //user-info.txt name 값 입력
 
     // 확인
     const confirmBtn = await driver.$(
@@ -87,8 +87,7 @@ if (
     const birthInput = await driver.$('id=com.lcacApp:id/editTextBirth');
     await birthInput.waitForDisplayed();
     await birthInput.click();
-    await birthInput.setValue(userBirth);
-
+    await birthInput.setValue(userBirth); //user-info.txt birth 값 입력
     await driver.pressKeyCode(9); // Tab 키 입력
 
     // SKT 알뜰폰 선택
