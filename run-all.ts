@@ -1,4 +1,5 @@
 import { execSync, spawn } from 'child_process';
+import path from 'path';
 
 const output = execSync('adb devices').toString();
 const devices = output
@@ -24,7 +25,8 @@ console.log(`디바이스 ${devices.length}대에서 동시 실행: ${testFile}\
 
 const procs = devices.map(deviceId => {
   const short = deviceId.slice(-8);
-  const proc = spawn('node', ['--import', 'tsx/esm', testFile], {
+  const proc = spawn('node', ['--import', 'tsx/esm', path.resolve(testFile)], {
+    cwd: path.dirname(path.resolve(testFile)),
     env: { ...process.env, npm_config_device: deviceId },
     stdio: 'pipe',
   });
