@@ -24,15 +24,6 @@
 
 
 
- //통신사xpath값저장
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="SKT"]
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="KT"]
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="LG U+"]
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="SKT 알뜰폰"]
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="KT 알뜰폰"]
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="LG U+ 알뜰폰"]
-
-
 
 
 
