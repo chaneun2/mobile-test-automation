@@ -72,25 +72,9 @@ async function chooseCarrier(options: string[]) {
   return choice;
 }
 
-export async function runAppLogin(driver: any) {
-  // 설정 검증
-  if (!userName || !userBirth || !userJuminLast) {
-    throw new Error('login/user-info.txt에 NAME, BIRTH, JUMIN_LAST 값을 넣어야 합니다. 예: NAME=테스트\nBIRTH=900101\nJUMIN_LAST=2');
-  }
-
-  if (!pin || !simplePin) {
-    throw new Error('login/pin.txt에 PIN 및 SIMPLE_PIN 값을 넣어야 합니다.');
-  }
-
-  // 통신사 선택
-  const selectedCarrier = await chooseCarrier(carrierNames);
-  const selectedCarrierIndex = carrierNames.findIndex((opt) => opt === selectedCarrier);
-  const selectedCarrierXpath = carrierXpaths[selectedCarrierIndex];
-
-  console.log('=== 앱 로그인 플로우 시작 ===');
-
-  // 1. 앱 활성화 및 위치 확인 팝업 처리
-  console.log('[1] 앱 활성화 및 위치 확인 팝업 처리...');
+// 1. 앱 활성화 및 위치 확인 팝업 처리
+export async function activateAppAndHandlePopup(driver: any) {
+  console.log('[1/6] 앱 활성화 및 위치 확인 팝업 처리...');
   await driver.activateApp('com.lcacApp');
 
   const locaConfirmBtn = await driver.$(
@@ -100,10 +84,16 @@ export async function runAppLogin(driver: any) {
   if ((await locaConfirmBtn.isExisting()) && (await locaConfirmBtn.isDisplayed())) {
     await locaConfirmBtn.click();
   }
-  console.log('[1] ✓ 앱 활성화 완료');
+  console.log('[1/6] ✓ 앱 활성화 완료\n');
+}
 
-  // 2. 사용자 정보 입력
-  console.log('[2] 사용자 정보 입력 중...');
+// 2. 본인 정보 입력
+export async function enterUserInfo(driver: any) {
+  if (!userName || !userBirth || !userJuminLast) {
+    throw new Error('login/user-info.txt에 NAME, BIRTH, JUMIN_LAST 값을 넣어야 합니다.');
+  }
+
+  console.log('[2/6] 본인 정보 입력 중...');
   const nameInput = await driver.$('id=com.lcacApp:id/editTextName');
   await nameInput.waitForDisplayed();
   await nameInput.click();
@@ -123,21 +113,27 @@ export async function runAppLogin(driver: any) {
     await driver.pressKeyCode(keyCode);
   }
 
-  console.log(`[2] ✓ 사용자 정보 입력 완료 (이름: ${userName}, 생년월일: ${userBirth})`);
+  console.log(`[2/6] ✓ 본인 정보 입력 완료 (이름: ${userName})\n`);
+}
 
-  // 3. 통신사 선택
-  console.log(`[3] 통신사 선택 중 (${selectedCarrier})...`);
+// 3. 통신사 선택
+export async function selectCarrier(driver: any) {
+  const selectedCarrier = await chooseCarrier(carrierNames);
+  const selectedCarrierIndex = carrierNames.findIndex((opt) => opt === selectedCarrier);
+  const selectedCarrierXpath = carrierXpaths[selectedCarrierIndex];
+
+  console.log(`[3/6] 통신사 선택 중 (${selectedCarrier})...`);
   try {
     const carrierButton = await driver.$(selectedCarrierXpath);
     if (await carrierButton.isExisting()) {
       await carrierButton.waitForDisplayed({ timeout: 5000 });
       await carrierButton.click();
-      console.log(`[3] ✓ 통신사 선택 완료`);
+      console.log(`[3/6] ✓ 통신사 선택 완료\n`);
     } else {
       throw new Error('exact xpath not found');
     }
   } catch (err) {
-    console.log(`[3] 기본 xpath 실패, 대체 로직 시도...`);
+    console.log(`[3/6] 기본 xpath 실패, 대체 로직 시도...`);
 
     try {
       const items = await driver.$$(`//android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title"]`);
@@ -148,22 +144,22 @@ export async function runAppLogin(driver: any) {
           texts.push(t);
         } catch {}
       }
-      console.log(`[3] 화면 항목: ${texts.join(', ')}`);
+      console.log(`[3/6] 화면 항목: ${texts.join(', ')}`);
 
       for (const it of items) {
         try {
           const t = (await it.getText()) || '';
           if (!t) continue;
           if (t.includes(selectedCarrier) || selectedCarrier.includes(t)) {
-            console.log(`[3] ✓ 부분매칭으로 선택: ${t}`);
+            console.log(`[3/6] ✓ 부분매칭으로 선택: ${t}`);
             await it.click();
-            console.log('[3] ✓ 통신사 선택 완료');
-            break;
+            console.log('[3/6] ✓ 통신사 선택 완료\n');
+            return;
           }
         } catch {}
       }
     } catch (e) {
-      console.log(`[3] 항목 수집 실패`, e);
+      console.log(`[3/6] 항목 수집 실패`, e);
     }
 
     try {
@@ -173,17 +169,19 @@ export async function runAppLogin(driver: any) {
         if (await idxElem.isExisting()) {
           await idxElem.waitForDisplayed({ timeout: 3000 });
           await idxElem.click();
-          console.log(`[3] ✓ 인덱스 폴백으로 선택: ${idx}`);
+          console.log(`[3/6] ✓ 인덱스 폴백으로 선택: ${idx}\n`);
         }
       }
     } catch (e) {
-      console.log(`[3] 인덱스 폴백 실패`, e);
+      console.log(`[3/6] 인덱스 폴백 실패`, e);
       throw new Error('통신사 선택 실패: ' + selectedCarrier);
     }
   }
+}
 
-  // 4. 본인인증 요청
-  console.log('[4] 본인인증 요청 중...');
+// 4. 본인인증 진행
+export async function requestAuthentication(driver: any) {
+  console.log('[4/6] 본인인증 진행 중...');
   const requestAuthBtn = await driver.$('id=com.lcacApp:id/buttonRequestAuth');
   await requestAuthBtn.waitForDisplayed();
   await requestAuthBtn.click();
@@ -204,16 +202,31 @@ export async function runAppLogin(driver: any) {
 
   await driver.pause(2000);
   await driver.activateApp('com.lcacApp');
-  console.log('[4] ✓ 본인인증 요청 완료');
+  console.log('[4/6] ✓ 본인인증 진행 완료\n');
+}
 
-  // 5. PIN 및 간편번호 입력
-  console.log('[5] PIN 및 간편번호 입력 중...');
+// 5-1. 카드 비번 입력
+export async function enterCardPin(driver: any) {
+  if (!pin) {
+    throw new Error('login/pin.txt에 PIN 값을 넣어야 합니다.');
+  }
+
+  console.log('[5-1/6] 카드 비번 입력 중...');
   for (const digit of pin) {
     const key = await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
     await key.waitForDisplayed({ timeout: 5000 });
     await key.click();
   }
+  console.log('[5-1/6] ✓ 카드 비번 입력 완료\n');
+}
 
+// 5-2. 간편번호 입력
+export async function enterSimplePin(driver: any) {
+  if (!simplePin) {
+    throw new Error('login/pin.txt에 SIMPLE_PIN 값을 넣어야 합니다.');
+  }
+
+  console.log('[5-2/6] 간편번호 입력 중...');
   for (const digit of simplePin) {
     const key = await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
     await key.click();
@@ -223,19 +236,21 @@ export async function runAppLogin(driver: any) {
     const key = await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
     await key.click();
   }
-  console.log('[5] ✓ PIN 및 간편번호 입력 완료');
+  console.log('[5-2/6] ✓ 간편번호 입력 완료\n');
+}
 
-  // 6. 추가 팝업 처리
-  console.log('[6] 추가 팝업 처리 중...');
+// 6. 디폴트 팝업 종료
+export async function closeDefaultPopups(driver: any) {
+  console.log('[6/6] 디폴트 팝업 종료 처리 중...');
   try {
     const biometricSkipBtn = await driver.$(
       'id=com.samsung.android.biometrics.app.setting:id/button_negative'
     );
     await biometricSkipBtn.waitForDisplayed({ timeout: 3000 });
     await biometricSkipBtn.click();
-    console.log('[6.1] ✓ 생체인증 팝업 스킵');
+    console.log('[6/6] ✓ 생체인증 팝업 스킵');
   } catch {
-    console.log('[6.1] 생체인증 팝업 없음');
+    console.log('[6/6] 생체인증 팝업 없음');
   }
 
   await driver.pause(5000);
@@ -246,7 +261,7 @@ export async function runAppLogin(driver: any) {
     );
     await closeBtn.waitForDisplayed({ timeout: 2000 });
     await closeBtn.click();
-    console.log('[6.2] ✓ 페이지 닫기 클릭');
+    console.log('[6/6] ✓ 페이지 닫기 클릭');
   } catch {}
 
   try {
@@ -255,14 +270,25 @@ export async function runAppLogin(driver: any) {
     );
     await laterBtn.waitForDisplayed({ timeout: 2000 });
     await laterBtn.click();
-    console.log('[6.3] ✓ 다음에 클릭');
+    console.log('[6/6] ✓ 다음에 클릭');
   } catch {}
 
   await driver.back();
   await driver.back();
   await driver.back();
   await driver.back();
-  console.log('[6] ✓ 추가 팝업 처리 완료');
+  console.log('[6/6] ✓ 디폴트 팝업 종료 완료\n');
+}
 
+// 전체 로그인 플로우
+export async function runAppLogin(driver: any) {
+  console.log('\n=== 앱 로그인 플로우 시작 ===\n');
+  await activateAppAndHandlePopup(driver);
+  await enterUserInfo(driver);
+  await selectCarrier(driver);
+  await requestAuthentication(driver);
+  await enterCardPin(driver);
+  await enterSimplePin(driver);
+  await closeDefaultPopups(driver);
   console.log('=== 앱 로그인 플로우 완료 ===\n');
 }
