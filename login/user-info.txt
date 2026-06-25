@@ -2,6 +2,8 @@
 # 실제 개인정보는 안전하게 관리하세요.
 NAME=김찬은
 BIRTH=910619 //생년월일
-JUMIN_LAST=2 //주민번호뒷자리
+JUMIN_LAST=2 
 PHONE_LAST=1234 //지금안쓰는거같음
-CARRIER=SKT 알뜰폰
+# CARRIER=4 //통신사 입력(1:skt, 2:kt,3:lg, 4:skt알뜰폰, 5:kt알뜰폰, 6:lg알뜰폰)
+
+

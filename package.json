@@ -7,7 +7,8 @@
     "test:pay": "node --import tsx/esm Pay/pay.ts",
     "test:auth": "node --import tsx/esm Auth/login.ts",
     "test:pay:all": "node --import tsx/esm run-all.ts Pay/pay.ts",
-    "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts"
+    "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts",
+    "test:login": "node --import tsx/esm login/login_test.ts"
   },
   "//": "디바이스 여러 대일 때: npm run test:pay --device=R3CW70JR8LH",
   "dependencies": {
@@ -16,7 +17,23 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "ts-node": "^10.9.2",
     "tsx": "^4.19.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.9.3"
   }
+
+
+
+ //통신사xpath값저장
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="SKT"]
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="KT"]
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="LG U+"]
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="SKT 알뜰폰"]
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="KT 알뜰폰"]
+ //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="LG U+ 알뜰폰"]
+
+
+
+
+
 }
