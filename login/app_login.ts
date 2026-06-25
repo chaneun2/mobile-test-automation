@@ -1,5 +1,4 @@
 import { readFileSync } from 'fs';
-import { createInterface } from 'readline';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -48,28 +47,17 @@ const carrierXpaths = [
 
 async function chooseCarrier(options: string[]) {
   const configured = userCarrier.trim();
-  if (configured) {
-    const match = options.find((opt) => opt === configured);
-    if (match) {
-      console.log(`[통신사] 설정된 통신사 사용: ${match}`);
-      return match;
-    }
+  if (!configured) {
+    throw new Error('login/user-info.txt에 CARRIER 값을 설정해주세요. 예: CARRIER=SKT 알뜰폰');
   }
 
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  console.log('\n통신사를 선택하세요:');
-  options.forEach((option, index) => console.log(`  ${index + 1}. ${option}`));
+  const match = options.find((opt) => opt === configured);
+  if (!match) {
+    throw new Error(`user-info.txt의 CARRIER 값(${configured})이 유효하지 않습니다.\n유효한 통신사: ${options.join(', ')}`);
+  }
 
-  const choice = await new Promise<string>((resolve) => {
-    rl.question('\n번호를 입력하세요: ', (answer) => {
-      rl.close();
-      const index = Number(answer.trim()) - 1;
-      resolve(options[Math.max(0, Math.min(index, options.length - 1))]);
-    });
-  });
-
-  console.log(`선택된 통신사: ${choice}`);
-  return choice;
+  console.log(`[통신사] 설정 파일에서 사용: ${match}\n`);
+  return match;
 }
 
 // 1. 앱 활성화 및 위치 확인 팝업 처리
