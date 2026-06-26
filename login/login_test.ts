@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 
-import { useDriver } from '../base.ts';
+import { useDriver } from '../base.js';
 import {
   activateAppAndHandlePopup,
   enterUserInfo,
@@ -9,8 +9,8 @@ import {
   enterCardPin,
   enterSimplePin,
   closeDefaultPopups,
-} from './app_login.ts';
-import { runStep } from '../utils/testHelper.ts';
+} from './app_login.js';
+import { runStep } from '../utils/testHelper.js';
 
 describe('앱 로그인 및 실행', () => {
   const { ctx, captureFailure } = useDriver();

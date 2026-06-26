@@ -14,3 +14,12 @@ Pay/debug2.png
 
 # Node
 node_modules/
+
+
+node_modules/
+failure_artifacts/
+screenshots/
+reports/
+*.log
+*.png
+.DS_Store
