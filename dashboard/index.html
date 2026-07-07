@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QA 대시보드</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 20px 28px;
+      border-bottom: 1px solid #1e2535;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 600; color: #f8fafc; }
+    header .sub { font-size: 0.8rem; color: #64748b; margin-top: 2px; }
+
+    main { padding: 28px; display: grid; gap: 28px; }
+
+    /* Script Cards */
+    .section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #475569;
+      margin-bottom: 14px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: #161b27;
+      border: 1px solid #1e2535;
+      border-radius: 10px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.2s;
+    }
+    .card:hover { border-color: #334155; }
+    .card.running { border-color: #3b82f6; }
+    .card.pass    { border-color: #22c55e; }
+    .card.fail    { border-color: #ef4444; }
+
+    .card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .card-name { font-size: 0.95rem; font-weight: 600; }
+    .card-id   { font-size: 0.7rem; color: #475569; margin-top: 3px; font-family: monospace; }
+
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+      white-space: nowrap;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .badge.idle    { background: #1e293b; color: #64748b; }
+    .badge.running { background: #1d3a6e; color: #60a5fa; }
+    .badge.pass    { background: #14532d; color: #4ade80; }
+    .badge.fail    { background: #450a0a; color: #f87171; }
+
+    .card-footer { display: flex; gap: 8px; align-items: center; }
+
+    .btn {
+      flex: 1;
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-run  { background: #3b82f6; color: #fff; }
+    .btn-run:not(:disabled):hover { background: #2563eb; }
+    .btn-log  { background: #1e293b; color: #94a3b8; }
+    .btn-log:not(:disabled):hover { background: #273344; }
+
+    /* Log Console */
+    .console-wrap {
+      background: #0b0e15;
+      border: 1px solid #1e2535;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .console-header {
+      padding: 10px 16px;
+      background: #131720;
+      border-bottom: 1px solid #1e2535;
+      font-size: 0.78rem;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .console-title { color: #94a3b8; font-weight: 600; }
+    .btn-clear {
+      background: none;
+      border: 1px solid #1e2535;
+      color: #64748b;
+      font-size: 0.72rem;
+      padding: 3px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .btn-clear:hover { color: #94a3b8; border-color: #334155; }
+
+    #log-output {
+      font-family: 'SF Mono', 'Fira Code', Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.6;
+      padding: 14px 16px;
+      height: 340px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #94a3b8;
+    }
+    #log-output .log-line.err { color: #f87171; }
+    #log-output .log-line.ok  { color: #4ade80; }
+    #log-output .log-line.warn { color: #facc15; }
+    #log-output .log-line.info { color: #60a5fa; }
+
+    /* Artifacts */
+    .artifacts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px;
+    }
+    .artifact-item {
+      background: #161b27;
+      border: 1px solid #1e2535;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .artifact-item:hover { border-color: #3b82f6; }
+    .artifact-item img {
+      width: 100%;
+      height: 100px;
+      object-fit: cover;
+      display: block;
+    }
+    .artifact-name {
+      font-size: 0.65rem;
+      color: #475569;
+      padding: 6px 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Lightbox */
+    #lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #lightbox.open { display: flex; }
+    #lightbox img { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
+    #lightbox .lb-name { font-size: 0.8rem; color: #94a3b8; }
+    #lightbox .lb-close {
+      position: absolute;
+      top: 20px; right: 24px;
+      background: none; border: none; color: #94a3b8;
+      font-size: 1.6rem; cursor: pointer;
+    }
+
+    .empty-note { color: #334155; font-size: 0.82rem; padding: 6px 0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>QA 대시보드</h1>
+    <div class="sub">automation-loca-android</div>
+  </div>
+</header>
+
+<main>
+  <!-- Scripts Section -->
+  <section>
+    <div class="section-title">테스트 스크립트</div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- Log Console -->
+  <section>
+    <div class="section-title">실행 로그</div>
+    <div class="console-wrap">
+      <div class="console-header">
+        <span class="console-title" id="console-label">로그</span>
+        <button class="btn-clear" onclick="clearLog()">지우기</button>
+      </div>
+      <div id="log-output"><span style="color:#334155">실행 버튼을 눌러 테스트를 시작하세요.</span></div>
+    </div>
+  </section>
+
+  <!-- Failure Artifacts -->
+  <section id="artifacts-section">
+    <div class="section-title">최근 실패 아티팩트</div>
+    <div class="artifacts-grid" id="artifacts-grid">
+      <span class="empty-note">불러오는 중…</span>
+    </div>
+  </section>
+</main>
+
+<!-- Lightbox -->
+<div id="lightbox">
+  <button class="lb-close" onclick="closeLightbox()">×</button>
+  <img id="lb-img" src="" alt="" />
+  <div class="lb-name" id="lb-name"></div>
+</div>
+
+<script>
+  const state = {};    // scriptId -> { status, runId }
+  let activeScript = null;
+
+  async function init() {
+    const scripts = await fetch('/api/scripts').then(r => r.json());
+    const container = document.getElementById('cards');
+    for (const s of scripts) {
+      state[s.id] = { status: 'idle', runId: null };
+      container.insertAdjacentHTML('beforeend', cardHtml(s));
+    }
+    loadArtifacts();
+  }
+
+  function cardHtml({ id, name }) {
+    return `
+      <div class="card" id="card-${CSS.escape(id)}">
+        <div class="card-header">
+          <div>
+            <div class="card-name">${name}</div>
+            <div class="card-id">${id}</div>
+          </div>
+          <span class="badge idle" id="badge-${CSS.escape(id)}">대기</span>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-run" id="btn-run-${CSS.escape(id)}" onclick="runScript('${id}')">▶ 실행</button>
+          <button class="btn btn-log" id="btn-log-${CSS.escape(id)}" onclick="showLog('${id}')" disabled>로그 보기</button>
+        </div>
+      </div>`;
+  }
+
+  async function runScript(scriptId) {
+    setStatus(scriptId, 'running');
+    appendLog(`\n─── ${scriptId} 시작 ───\n`, 'info');
+    document.getElementById('console-label').textContent = scriptId;
+    clearLogOutput();
+
+    const { runId } = await fetch(`/api/run/${encodeURIComponent(scriptId)}`, { method: 'POST' }).then(r => r.json());
+    state[scriptId].runId = runId;
+    activeScript = scriptId;
+
+    streamLogs(scriptId, runId);
+  }
+
+  function streamLogs(scriptId, runId) {
+    const es = new EventSource(`/api/stream/${runId}`);
+    es.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'log') {
+        appendLog(msg.text);
+      } else if (msg.type === 'done') {
+        const passed = msg.exitCode === 0;
+        setStatus(scriptId, passed ? 'pass' : 'fail');
+        appendLog(`\n─── 완료: ${passed ? '✓ PASS' : '✗ FAIL'} (exitCode: ${msg.exitCode}) ───\n`, passed ? 'ok' : 'err');
+        es.close();
+        loadArtifacts();
+      }
+    };
+    es.onerror = () => {
+      appendLog('\n[연결 종료]\n', 'warn');
+      es.close();
+    };
+  }
+
+  function setStatus(scriptId, status) {
+    state[scriptId].status = status;
+    const card = document.getElementById(`card-${CSS.escape(scriptId)}`);
+    const badge = document.getElementById(`badge-${CSS.escape(scriptId)}`);
+    const btnRun = document.getElementById(`btn-run-${CSS.escape(scriptId)}`);
+    const btnLog = document.getElementById(`btn-log-${CSS.escape(scriptId)}`);
+
+    card.className = `card ${status}`;
+    badge.className = `badge ${status}`;
+    badge.textContent = { idle: '대기', running: '실행 중', pass: 'PASS', fail: 'FAIL' }[status];
+
+    btnRun.disabled = status === 'running';
+    btnLog.disabled = status === 'idle';
+  }
+
+  function showLog(scriptId) {
+    if (activeScript !== scriptId) {
+      clearLogOutput();
+      appendLog(`[${scriptId} 로그는 새 실행 시 표시됩니다]\n`, 'warn');
+      document.getElementById('console-label').textContent = scriptId;
+    }
+  }
+
+  const logEl = document.getElementById('log-output');
+  function clearLogOutput() { logEl.innerHTML = ''; }
+  function clearLog() { clearLogOutput(); }
+
+  function appendLog(text, type = '') {
+    const span = document.createElement('span');
+    span.className = `log-line${type ? ' ' + type : ''}`;
+    span.textContent = text;
+    logEl.appendChild(span);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  async function loadArtifacts() {
+    const grid = document.getElementById('artifacts-grid');
+    const items = await fetch('/api/artifacts').then(r => r.json());
+    if (!items.length) {
+      grid.innerHTML = '<span class="empty-note">실패 아티팩트 없음</span>';
+      return;
+    }
+    grid.innerHTML = items.map(a => `
+      <div class="artifact-item" onclick="openLightbox('${a.url}','${escHtml(a.name)}')">
+        <img src="${a.url}" alt="${escHtml(a.name)}" loading="lazy" />
+        <div class="artifact-name">${escHtml(a.name)}</div>
+      </div>`).join('');
+  }
+
+  function openLightbox(url, name) {
+    document.getElementById('lb-img').src = url;
+    document.getElementById('lb-name').textContent = decodeURIComponent(name);
+    document.getElementById('lightbox').classList.add('open');
+  }
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('open');
+  }
+  document.getElementById('lightbox').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeLightbox();
+  });
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  init();
+</script>
+</body>
+</html>

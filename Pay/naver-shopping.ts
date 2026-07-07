@@ -35,7 +35,7 @@ export async function runNaverShopping() {
   await page.waitForLoadState('domcontentloaded');
 
   // 구매하기 버튼이 화면에 완전히 뜰 때까지 대기
-  const buyOpenLocator = page.locator('[data-shp-area-id="buy_open"], button:has-text("구매하기"), a:has-text("구매하기")').first();
+  const buyOpenLocator = page.locator('[data-shp-area-id="buy_open"], button:has-text("바로구매"), a:has-text("바로구매")').first();
   await buyOpenLocator.waitFor({ state: 'visible', timeout: 30000 });
 
   await page.screenshot({ path: 'debug.png', fullPage: true });
@@ -45,10 +45,10 @@ export async function runNaverShopping() {
 
   await page.screenshot({ path: 'debug2.png', fullPage: true });
 
-  const buyLocator = page.locator('[data-shp-area-id="buy"]:visible, button:has-text("구매하기"):visible').first();
+  /*const buyLocator = page.locator('[data-shp-area-id="buy"]:visible, button:has-text("구매하기"):visible').first();
   await buyLocator.waitFor({ state: 'visible', timeout: 10000 });
   await buyLocator.click();
-
+  */
   await page.waitForURL(/orders\.pay\.naver\.com/, { timeout: 15000 });
   await new Promise(r => setTimeout(r, 1500));
 

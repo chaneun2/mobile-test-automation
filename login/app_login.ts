@@ -43,12 +43,15 @@ export async function activateAppAndHandlePopup(driver: any) {
   console.log('[1/6] 앱 활성화 및 위치 확인 팝업 처리...');
   await driver.activateApp('com.lcacApp');
 
-  const locaConfirmBtn = await driver.$(
-    '//android.widget.Button[@resource-id="com.lcacApp:id/bt_loca_confirm"]'
-  );
-
-  if ((await locaConfirmBtn.isExisting()) && (await locaConfirmBtn.isDisplayed())) {
+  try {
+    const locaConfirmBtn = await driver.$(
+      '//android.widget.Button[@resource-id="com.lcacApp:id/bt_loca_confirm"]'
+    );
+    await locaConfirmBtn.waitForDisplayed({ timeout: 3000 });
     await locaConfirmBtn.click();
+    console.log('[1/6] ✓ 위치 확인 팝업 클릭');
+  } catch {
+    console.log('[1/6] 위치 확인 팝업 없음, 스킵');
   }
   console.log('[1/6] ✓ 앱 활성화 완료\n');
 }
@@ -176,11 +179,13 @@ export async function enterSimplePin(driver: any) {
   console.log('[5-2/6] 간편번호 입력 중...');
   for (const digit of simplePin) {
     const key = await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+    await key.waitForDisplayed({ timeout: 3000 });
     await key.click();
   }
 
   for (const digit of simplePin) {
     const key = await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+    await key.waitForDisplayed({ timeout: 2000 });
     await key.click();
   }
   console.log('[5-2/6] ✓ 간편번호 입력 완료\n');
