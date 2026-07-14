@@ -226,8 +226,8 @@ try {
 
 await driver.back(); //연결할기관
 await driver.back(); //다음에할게요
-await driver.back(); //연결할기관
-await driver.back(); //손봐야함 .. 
+//await driver.back(); //연결할기관
+//await driver.back(); //손봐야함 .. 
 
 
   } finally {
