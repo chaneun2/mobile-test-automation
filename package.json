@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:login": "node --import tsx/esm login/login_test.ts",
     "test:pay": "node --import tsx/esm Pay/pay.ts",
     "test:auth": "node --import tsx/esm Auth/login.ts",
     "test:pay:all": "node --import tsx/esm run-all.ts Pay/pay.ts",
