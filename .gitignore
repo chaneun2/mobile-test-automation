@@ -1,4 +1,25 @@
+# Appium 실패 스크린샷
+failure_artifacts/
+
+# 디버그 이미지
+debug.png
+debug2.png
+
+# Pay 폴더 디버그 이미지
+Pay/debug.png
+Pay/debug2.png
+
+# Mac
+.DS_Store
+
+# Node
 node_modules/
-dist/
+
+
+node_modules/
+failure_artifacts/
+screenshots/
+reports/
 *.log
+*.png
 .DS_Store

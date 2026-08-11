@@ -54,12 +54,17 @@ export async function createDriver(): Promise<Browser> {
   return remote({
     hostname: 'localhost',
     port: 4723,
+
+    logLevel: 'error',
+
     capabilities: {
       platformName: 'Android',
       'appium:deviceName': deviceId,
       'appium:automationName': 'UiAutomator2',
       'appium:noReset': true,
+      
     },
+   
   });
 }
 

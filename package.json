@@ -8,16 +8,21 @@
     "test:pay": "node --import tsx/esm Pay/pay.ts",
     "test:auth": "node --import tsx/esm Auth/login.ts",
     "test:pay:all": "node --import tsx/esm run-all.ts Pay/pay.ts",
-    "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts"
+    "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts",
+    "test:login": "node --import tsx/esm login/login_test.ts",
+    "test:credit-card": "node --import tsx/esm credit-card/credit_card_test.ts",
+    "dashboard": "node --import tsx/esm dashboard/server.ts"
   },
   "//": "디바이스 여러 대일 때: npm run test:pay --device=R3CW70JR8LH",
   "dependencies": {
+    "express": "^5.2.1",
     "playwright": "^1.53.0",
     "webdriverio": "^9.15.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "ts-node": "^10.9.2",
     "tsx": "^4.19.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.9.3"
   }
 }
