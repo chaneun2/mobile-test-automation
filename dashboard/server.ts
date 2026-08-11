@@ -1,7 +1,9 @@
 import express from 'express';
 import { spawn } from 'child_process';
 import { readdir } from 'fs/promises';
+import { writeFileSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
+import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +28,10 @@ const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
   'naver-shopping': {
     name: '네이버 쇼핑',
     cmd: ['node', '--import', 'tsx/esm', 'Pay/naver-shopping.ts'],
+  },
+  '로그인테스트': {
+    name: '로그인테스트',
+    cmd: ['node', '--import', 'tsx/esm', 'login/login.ts'],
   },
 };
 
@@ -61,13 +67,21 @@ app.post('/api/run/:scriptId', (req, res) => {
   const run: Run = { scriptId, logs: [], done: false, exitCode: null, startedAt: Date.now() };
   runs.set(runId, run);
 
-  const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT });
+  const { name = '', birth = '', sex = '', cardpw = '', pw = '', mobile = '' } = req.body ?? {};
+
+  // 사용자 정보를 임시 파일에 저장해서 자식 프로세스에 전달
+  const userInfoFile = join(tmpdir(), `qa-user-${runId}.json`);
+  writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, mobile }));
+
+  const env = { ...process.env, USER_INFO_FILE: userInfoFile };
+  const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT, env });
 
   proc.stdout.on('data', (data: Buffer) => run.logs.push(data.toString()));
   proc.stderr.on('data', (data: Buffer) => run.logs.push(data.toString()));
   proc.on('close', (code) => {
     run.done = true;
     run.exitCode = code;
+    try { unlinkSync(userInfoFile); } catch {}
     setTimeout(() => runs.delete(runId), 10 * 60 * 1000);
   });
 

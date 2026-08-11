@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import { useDriver } from '../base.js';
 import { getUserInfo } from '../user-input.js';
 
-const { name: userName, birth: userBirth, cardpw, pw: simplePin } = await getUserInfo();
+const { name: userName, birth: userBirth, sex, cardpw, pw: simplePin, mobile } = await getUserInfo();
 
 describe('앱 로그인', () => {
   const { ctx, captureFailure } = useDriver();
@@ -29,7 +29,7 @@ describe('앱 로그인', () => {
       await birthInput.waitForDisplayed();
       await birthInput.click();
       await birthInput.setValue(userBirth);
-      await ctx.driver.pressKeyCode(9);
+      await ctx.driver.pressKeyCode(sex === '1' ? 8 : 9); // 1(남)=KEYCODE_1, 2(여)=KEYCODE_2
     } catch (err) {
       await captureFailure(t.name);
       throw err;
@@ -38,7 +38,7 @@ describe('앱 로그인', () => {
 
   test('통신사 선택 및 인증 요청', async (t) => {
     try {
-      const sktMvno = ctx.driver.$('android=new UiSelector().text("SKT 알뜰폰")');
+      const sktMvno = ctx.driver.$(`android=new UiSelector().text("${mobile}")`);
       await sktMvno.waitForDisplayed();
       await sktMvno.click();
 
