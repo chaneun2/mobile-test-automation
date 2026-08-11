@@ -191,6 +191,59 @@
     }
 
     .empty-note { color: #334155; font-size: 0.82rem; padding: 6px 0; }
+
+    /* User Info Modal */
+    #user-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    #user-modal.open { display: flex; }
+    .modal-box {
+      background: #161b27;
+      border: 1px solid #1e2535;
+      border-radius: 12px;
+      padding: 28px;
+      width: 360px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .modal-title { font-size: 1rem; font-weight: 700; color: #f8fafc; }
+    .modal-subtitle { font-size: 0.75rem; color: #475569; margin-top: -10px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 0.75rem; color: #94a3b8; font-weight: 600; }
+    .form-group input,
+    .form-group select {
+      background: #0f1117;
+      border: 1px solid #1e2535;
+      border-radius: 7px;
+      color: #e2e8f0;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      outline: none;
+      width: 100%;
+    }
+    .form-group input:focus,
+    .form-group select:focus { border-color: #3b82f6; }
+    .form-group select option { background: #161b27; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 4px; }
+    .btn-cancel {
+      flex: 1; padding: 9px; border-radius: 7px;
+      font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      background: #1e293b; color: #94a3b8; border: none;
+    }
+    .btn-cancel:hover { background: #273344; }
+    .btn-confirm {
+      flex: 2; padding: 9px; border-radius: 7px;
+      font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      background: #3b82f6; color: #fff; border: none;
+    }
+    .btn-confirm:hover { background: #2563eb; }
   </style>
 </head>
 <body>
@@ -230,6 +283,54 @@
   </section>
 </main>
 
+<!-- User Info Modal -->
+<div id="user-modal">
+  <div class="modal-box">
+    <div>
+      <div class="modal-title">사용자 정보 입력</div>
+      <div class="modal-subtitle" id="modal-script-label"></div>
+    </div>
+    <div class="form-group">
+      <label>이름</label>
+      <input id="f-name" type="text" placeholder="홍길동" />
+    </div>
+    <div class="form-group">
+      <label>생년월일 6자리</label>
+      <input id="f-birth" type="text" placeholder="900101" maxlength="6" />
+    </div>
+    <div class="form-group">
+      <label>성별</label>
+      <select id="f-sex">
+        <option value="1">남 (1)</option>
+        <option value="2">여 (2)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>카드 비밀번호</label>
+      <input id="f-cardpw" type="password" placeholder="••••" />
+    </div>
+    <div class="form-group">
+      <label>간편 번호</label>
+      <input id="f-pw" type="password" placeholder="••••••" />
+    </div>
+    <div class="form-group">
+      <label>통신사</label>
+      <select id="f-mobile">
+        <option value="SKT">SKT</option>
+        <option value="KT">KT</option>
+        <option value="LG U+">LG U+</option>
+        <option value="SKT 알뜰폰">SKT 알뜰폰</option>
+        <option value="KT알뜰폰">KT알뜰폰</option>
+        <option value="LG U+ 알뜰폰">LG U+ 알뜰폰</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeUserModal()">취소</button>
+      <button class="btn-confirm" onclick="confirmRun()">▶ 실행</button>
+    </div>
+  </div>
+</div>
+
 <!-- Lightbox -->
 <div id="lightbox">
   <button class="lb-close" onclick="closeLightbox()">×</button>
@@ -240,6 +341,7 @@
 <script>
   const state = {};    // scriptId -> { status, runId }
   let activeScript = null;
+  let pendingScriptId = null;
 
   async function init() {
     const scripts = await fetch('/api/scripts').then(r => r.json());
@@ -268,13 +370,40 @@
       </div>`;
   }
 
-  async function runScript(scriptId) {
+  function runScript(scriptId) {
+    pendingScriptId = scriptId;
+    document.getElementById('modal-script-label').textContent = scriptId;
+    document.getElementById('user-modal').classList.add('open');
+  }
+
+  function closeUserModal() {
+    document.getElementById('user-modal').classList.remove('open');
+    pendingScriptId = null;
+  }
+
+  async function confirmRun() {
+    const scriptId = pendingScriptId;
+    closeUserModal();
+
+    const userInfo = {
+      name:   document.getElementById('f-name').value.trim(),
+      birth:  document.getElementById('f-birth').value.trim(),
+      sex:    document.getElementById('f-sex').value,
+      cardpw: document.getElementById('f-cardpw').value.trim(),
+      pw:     document.getElementById('f-pw').value.trim(),
+      mobile: document.getElementById('f-mobile').value,
+    };
+
     setStatus(scriptId, 'running');
     appendLog(`\n─── ${scriptId} 시작 ───\n`, 'info');
     document.getElementById('console-label').textContent = scriptId;
     clearLogOutput();
 
-    const { runId } = await fetch(`/api/run/${encodeURIComponent(scriptId)}`, { method: 'POST' }).then(r => r.json());
+    const { runId } = await fetch(`/api/run/${encodeURIComponent(scriptId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(userInfo),
+    }).then(r => r.json());
     state[scriptId].runId = runId;
     activeScript = scriptId;
 

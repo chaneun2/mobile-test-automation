@@ -9,7 +9,6 @@
     "test:auth": "node --import tsx/esm Auth/login.ts",
     "test:pay:all": "node --import tsx/esm run-all.ts Pay/pay.ts",
     "test:auth:all": "node --import tsx/esm run-all.ts Auth/login.ts",
-    "test:login": "node --import tsx/esm login/login_test.ts",
     "test:credit-card": "node --import tsx/esm credit-card/credit_card_test.ts",
     "dashboard": "node --import tsx/esm dashboard/server.ts"
   },
@@ -20,6 +19,7 @@
     "webdriverio": "^9.15.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.19.0",
