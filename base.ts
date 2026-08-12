@@ -8,8 +8,22 @@ import { remote, Browser } from 'webdriverio';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-export const ARTIFACTS_DIR = join(__dirname, 'failure_artifacts');
-mkdirSync(ARTIFACTS_DIR, { recursive: true });
+// ── 테스트별 실행 로그 캡처 ────────────────────────────────────────
+const _logBuf: string[] = [];
+const _origLog   = console.log.bind(console);
+const _origError = console.error.bind(console);
+const _origWarn  = console.warn.bind(console);
+console.log   = (...a: any[]) => { _logBuf.push(a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')); _origLog(...a); };
+console.error = (...a: any[]) => { _logBuf.push('[ERR] ' + a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')); _origError(...a); };
+console.warn  = (...a: any[]) => { _logBuf.push('[WARN] ' + a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')); _origWarn(...a); };
+
+export function flushLogs(): string {
+  const content = _logBuf.join('\n');
+  _logBuf.length = 0;
+  return content;
+}
+
+export const ARTIFACTS_DIR = join(__dirname, 'failure_artifacts'); // legacy
 
 let _deviceId: string | null = null;
 
@@ -54,21 +68,27 @@ export async function createDriver(): Promise<Browser> {
   return remote({
     hostname: 'localhost',
     port: 4723,
-
     logLevel: 'error',
-
     capabilities: {
       platformName: 'Android',
       'appium:deviceName': deviceId,
       'appium:automationName': 'UiAutomator2',
       'appium:noReset': true,
-      
     },
-   
   });
 }
 
-export function useDriver(setup?: () => Promise<void>) {
+function kstTimestamp() {
+  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+}
+
+export function useDriver(suite = 'general', setup?: () => Promise<void>) {
+  const failuresDir    = join(__dirname, 'reporter', suite, 'failures');
+  const screenshotsDir = join(__dirname, 'reporter', suite, 'screenshots');
+  mkdirSync(failuresDir, { recursive: true });
+  mkdirSync(screenshotsDir, { recursive: true });
+
   const ctx = { driver: null as unknown as Browser };
 
   before(async () => {
@@ -92,17 +112,41 @@ export function useDriver(setup?: () => Promise<void>) {
     await ctx.driver.stopRecordingScreen();
   });
 
-  async function captureFailure(testName: string) {
-    const ts = new Date().toISOString().replace(/[:.]/g, '-');
-
+  async function captureSuccess(testName: string) {
+    await ctx.driver.pause(2000);
+    const ts = kstTimestamp();
+    const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
+    const logs = flushLogs();
     const screenshot = await ctx.driver.takeScreenshot();
-    writeFileSync(join(ARTIFACTS_DIR, `${testName}_${ts}.png`), screenshot, 'base64');
-
-    const video = await ctx.driver.stopRecordingScreen();
-    writeFileSync(join(ARTIFACTS_DIR, `${testName}_${ts}.mp4`), Buffer.from(video, 'base64'));
-
-    console.log(`[FAIL] artifacts saved: ${testName}_${ts}`);
+    writeFileSync(join(screenshotsDir, `${safeName}_${ts}.png`), screenshot, 'base64');
+    writeFileSync(join(screenshotsDir, `${safeName}_${ts}.log`), logs);
+    _origLog(`[PASS] reporter/${suite}/screenshots/${safeName}_${ts}.png`);
   }
 
-  return { ctx, captureFailure };
+  async function captureFailure(testName: string) {
+    const ts = kstTimestamp();
+    const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
+    const logs = flushLogs();
+
+    try {
+      const screenshot = await ctx.driver.takeScreenshot();
+      writeFileSync(join(failuresDir, `${safeName}_${ts}.png`), screenshot, 'base64');
+      _origLog(`[FAIL] 스크린샷 저장: reporter/${suite}/failures/${safeName}_${ts}.png`);
+    } catch (ssErr) {
+      _origError(`[FAIL] 스크린샷 실패 (${testName}):`, ssErr);
+    }
+
+    try {
+      const video = await ctx.driver.stopRecordingScreen();
+      writeFileSync(join(failuresDir, `${safeName}_${ts}.mp4`), Buffer.from(video, 'base64'));
+      _origLog(`[FAIL] 영상 저장: reporter/${suite}/failures/${safeName}_${ts}.mp4`);
+    } catch (vidErr) {
+      _origError(`[FAIL] 영상 저장 실패 (${testName}):`, vidErr);
+    }
+
+    writeFileSync(join(failuresDir, `${safeName}_${ts}.log`), logs);
+    _origLog(`[FAIL] reporter/${suite}/failures/${safeName}_${ts}`);
+  }
+
+  return { ctx, captureSuccess, captureFailure };
 }

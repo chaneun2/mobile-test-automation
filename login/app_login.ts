@@ -232,6 +232,19 @@ export async function closeDefaultPopups(driver: any) {
   console.log('[6/6] ✓ 디폴트 팝업 종료 완료\n');
 }
 
+// 7. 앱 종료 팝업 처리 ('더 구경하기' / '앱종료')
+export async function handleExitPopup(driver: any) {
+  console.log('[7/7] 앱 종료 팝업 확인 중...');
+  try {
+    const keepBtn = await driver.$('android=new UiSelector().text("더 구경하기")');
+    await keepBtn.waitForDisplayed({ timeout: 3000 });
+    await keepBtn.click();
+    console.log('[7/7] ✓ 더 구경하기 클릭 — 팝업 해제');
+  } catch {
+    console.log('[7/7] 앱 종료 팝업 없음, 스킵');
+  }
+}
+
 // 전체 로그인 플로우
 export async function runAppLogin(driver: any) {
   console.log('\n=== 앱 로그인 플로우 시작 ===\n');

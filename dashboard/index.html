@@ -24,24 +24,14 @@
     header h1 { font-size: 1.2rem; font-weight: 600; color: #f8fafc; }
     header .sub { font-size: 0.8rem; color: #64748b; margin-top: 2px; }
 
-    main { padding: 28px; display: grid; gap: 28px; }
+    main { padding: 28px; display: grid; gap: 20px; }
 
-    /* Script Cards */
-    .section-title {
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #475569;
-      margin-bottom: 14px;
-    }
-
+    /* ── Script Cards ── */
     .cards {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
       gap: 14px;
     }
-
     .card {
       background: #161b27;
       border: 1px solid #1e2535;
@@ -62,13 +52,9 @@
     .card-id   { font-size: 0.7rem; color: #475569; margin-top: 3px; font-family: monospace; }
 
     .badge {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 20px;
-      white-space: nowrap;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-size: 0.65rem; font-weight: 700;
+      padding: 3px 8px; border-radius: 20px;
+      white-space: nowrap; text-transform: uppercase; letter-spacing: 0.06em;
     }
     .badge.idle    { background: #1e293b; color: #64748b; }
     .badge.running { background: #1d3a6e; color: #60a5fa; }
@@ -76,121 +62,143 @@
     .badge.fail    { background: #450a0a; color: #f87171; }
 
     .card-footer { display: flex; gap: 8px; align-items: center; }
-
     .btn {
-      flex: 1;
-      padding: 8px 14px;
-      border-radius: 7px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      border: none;
-      transition: opacity 0.15s;
+      flex: 1; padding: 8px 14px; border-radius: 7px;
+      font-size: 0.82rem; font-weight: 600; cursor: pointer;
+      border: none; transition: opacity 0.15s;
     }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-run  { background: #3b82f6; color: #fff; }
     .btn-run:not(:disabled):hover { background: #2563eb; }
+    .btn-stop { background: #7f1d1d; color: #fca5a5; }
+    .btn-stop:not(:disabled):hover { background: #991b1b; }
     .btn-log  { background: #1e293b; color: #94a3b8; }
     .btn-log:not(:disabled):hover { background: #273344; }
 
-    /* Log Console */
-    .console-wrap {
-      background: #0b0e15;
+    /* ── Collapsible Section ── */
+    .section-box {
+      background: #161b27;
       border: 1px solid #1e2535;
       border-radius: 10px;
       overflow: hidden;
     }
-    .console-header {
-      padding: 10px 16px;
+    .section-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 18px;
+      cursor: pointer;
+      user-select: none;
       background: #131720;
       border-bottom: 1px solid #1e2535;
-      font-size: 0.78rem;
-      color: #64748b;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      transition: background 0.15s;
     }
-    .console-title { color: #94a3b8; font-weight: 600; }
-    .btn-clear {
-      background: none;
-      border: 1px solid #1e2535;
-      color: #64748b;
-      font-size: 0.72rem;
-      padding: 3px 10px;
-      border-radius: 5px;
-      cursor: pointer;
+    .section-toggle:hover { background: #1a2030; }
+    .section-toggle-left { display: flex; align-items: center; gap: 10px; }
+    .section-title {
+      font-size: 0.75rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.08em; color: #475569;
     }
-    .btn-clear:hover { color: #94a3b8; border-color: #334155; }
+    .section-meta { font-size: 0.7rem; color: #334155; }
+    .chevron {
+      color: #475569; font-size: 0.9rem;
+      transition: transform 0.22s ease;
+    }
+    .section-box.collapsed .chevron { transform: rotate(-90deg); }
+    .section-body {
+      overflow: hidden;
+      max-height: 2000px;
+      transition: max-height 0.3s ease;
+    }
+    .section-box.collapsed .section-body { max-height: 0; }
 
+    /* ── Log Console ── */
     #log-output {
       font-family: 'SF Mono', 'Fira Code', Menlo, monospace;
-      font-size: 0.78rem;
-      line-height: 1.6;
-      padding: 14px 16px;
-      height: 340px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-      color: #94a3b8;
+      font-size: 0.78rem; line-height: 1.6;
+      padding: 14px 16px; height: 340px;
+      overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: #94a3b8;
     }
-    #log-output .log-line.err { color: #f87171; }
-    #log-output .log-line.ok  { color: #4ade80; }
+    #log-output .log-line.err  { color: #f87171; }
+    #log-output .log-line.ok   { color: #4ade80; }
     #log-output .log-line.warn { color: #facc15; }
     #log-output .log-line.info { color: #60a5fa; }
 
-    /* Artifacts */
-    .artifacts-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 10px;
+    .btn-sm {
+      background: #1e293b; color: #64748b;
+      border: 1px solid #1e2535; border-radius: 5px;
+      font-size: 0.72rem; padding: 3px 10px; cursor: pointer;
     }
-    .artifact-item {
-      background: #161b27;
-      border: 1px solid #1e2535;
-      border-radius: 8px;
-      overflow: hidden;
-      cursor: pointer;
-      transition: border-color 0.15s;
+    .btn-sm:hover { color: #94a3b8; border-color: #334155; }
+    .btn-excel {
+      background: #166534; color: #86efac;
+      border: none; border-radius: 5px;
+      font-size: 0.72rem; font-weight: 600;
+      padding: 3px 10px; cursor: pointer;
     }
-    .artifact-item:hover { border-color: #3b82f6; }
-    .artifact-item img {
-      width: 100%;
-      height: 100px;
-      object-fit: cover;
-      display: block;
+    .btn-excel:hover { background: #15803d; }
+    .btn-danger {
+      background: #7f1d1d; color: #fca5a5;
+      border: none; border-radius: 5px;
+      font-size: 0.72rem; font-weight: 600;
+      padding: 3px 10px; cursor: pointer;
     }
-    .artifact-name {
-      font-size: 0.65rem;
-      color: #475569;
-      padding: 6px 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    .btn-danger:hover { background: #991b1b; }
+
+    /* ── Shared result table ── */
+    .result-table-wrap { overflow: auto; max-height: 520px; }
+    .result-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .result-table th {
+      background: #0f1117; color: #64748b;
+      font-weight: 600; padding: 10px 14px;
+      text-align: left; position: sticky; top: 0; white-space: nowrap;
+    }
+    .result-table td {
+      padding: 8px 14px; border-top: 1px solid #1e2535;
+      color: #94a3b8; vertical-align: middle;
+    }
+    .result-table tr:hover td { background: #1a2030; }
+    .result-table tr.row-selected td { background: #1a2a40; }
+    .result-table input[type="checkbox"] { cursor: pointer; width: 14px; height: 14px; accent-color: #3b82f6; }
+    .result-table .thumb {
+      width: 48px; height: 80px; object-fit: cover;
+      border-radius: 4px; cursor: pointer; border: 1px solid #1e2535;
+    }
+    .result-table .thumb:hover { border-color: #3b82f6; }
+
+    .badge-done {
+      background: #14532d; color: #4ade80;
+      font-size: 0.65rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 20px;
+    }
+    .badge-fail {
+      background: #450a0a; color: #f87171;
+      font-size: 0.65rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 20px;
     }
 
-    /* Lightbox */
+    /* ── Log view button ── */
+    .btn-log-view {
+      background: #1e293b; color: #60a5fa;
+      border: 1px solid #1e4070; border-radius: 4px;
+      font-size: 0.65rem; font-weight: 600;
+      padding: 2px 8px; cursor: pointer; white-space: nowrap;
+    }
+    .btn-log-view:hover { background: #1d3a6e; }
+
+    /* ── Lightbox ── */
     #lightbox {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.85);
-      z-index: 100;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      gap: 14px;
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.88); z-index: 100;
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 14px;
     }
     #lightbox.open { display: flex; }
     #lightbox img { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
     #lightbox .lb-name { font-size: 0.8rem; color: #94a3b8; }
     #lightbox .lb-close {
-      position: absolute;
-      top: 20px; right: 24px;
+      position: absolute; top: 20px; right: 24px;
       background: none; border: none; color: #94a3b8;
       font-size: 1.6rem; cursor: pointer;
     }
-
-    .empty-note { color: #334155; font-size: 0.82rem; padding: 6px 0; }
 
     /* User Info Modal */
     #user-modal {
@@ -244,6 +252,81 @@
       background: #3b82f6; color: #fff; border: none;
     }
     .btn-confirm:hover { background: #2563eb; }
+
+    /* ── Log Modal ── */
+    #log-modal {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.88); z-index: 200;
+      align-items: center; justify-content: center;
+    }
+    #log-modal.open { display: flex; }
+    .log-modal-inner {
+      background: #161b27; border: 1px solid #1e2535;
+      border-radius: 10px; width: 820px; max-width: 96vw;
+      max-height: 82vh; display: flex; flex-direction: column;
+    }
+    .log-modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; border-bottom: 1px solid #1e2535; flex-shrink: 0;
+    }
+    .log-modal-title { font-size: 0.82rem; font-weight: 600; color: #94a3b8; }
+    .log-modal-close {
+      background: none; border: none; color: #475569;
+      font-size: 1.4rem; cursor: pointer; line-height: 1;
+    }
+    .log-modal-close:hover { color: #94a3b8; }
+    #log-modal-body {
+      font-family: 'SF Mono', 'Fira Code', Menlo, monospace;
+      font-size: 0.75rem; line-height: 1.65;
+      color: #94a3b8; padding: 16px; overflow-y: auto;
+      white-space: pre-wrap; word-break: break-word; flex: 1;
+    }
+
+    .empty-note { color: #334155; font-size: 0.82rem; padding: 16px; display: block; }
+
+    /* ── Queue ── */
+    .btn-queue {
+      background: #1e293b; color: #7dd3fc;
+      border: 1px solid #1e3a52; border-radius: 5px;
+      font-size: 0.72rem; font-weight: 700; cursor: pointer;
+      padding: 6px 10px; white-space: nowrap;
+    }
+    .btn-queue:hover { background: #1d3a6e; border-color: #3b82f6; }
+
+    .btn-run-queue {
+      background: #1d4ed8; color: #bfdbfe;
+      border: none; border-radius: 5px;
+      font-size: 0.72rem; font-weight: 600;
+      padding: 3px 12px; cursor: pointer;
+    }
+    .btn-run-queue:hover:not(:disabled) { background: #2563eb; }
+    .btn-run-queue:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #queue-items { padding: 0; }
+    .queue-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 18px; border-top: 1px solid #1e2535;
+      transition: background 0.12s;
+    }
+    .queue-item:hover { background: #1a2030; }
+    .queue-item.drag-over { border-top: 2px solid #3b82f6; }
+    .queue-item.dragging { opacity: 0.4; }
+    .queue-drag { color: #334155; cursor: grab; font-size: 1.1rem; flex-shrink: 0; user-select: none; }
+    .queue-drag:active { cursor: grabbing; }
+    .queue-num  { color: #475569; font-size: 0.72rem; width: 20px; flex-shrink: 0; text-align: right; }
+    .queue-name { color: #e2e8f0; font-weight: 500; font-size: 0.86rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .queue-id   { color: #334155; font-size: 0.68rem; font-family: monospace; flex-shrink: 0; }
+    .queue-remove {
+      background: none; border: none; color: #334155;
+      font-size: 1.1rem; cursor: pointer; padding: 0 2px; line-height: 1; flex-shrink: 0;
+    }
+    .queue-remove:hover { color: #f87171; }
+    .queue-remove:disabled { opacity: 0.25; cursor: not-allowed; }
+    .queue-progress {
+      padding: 8px 18px; font-size: 0.75rem; color: #475569;
+      border-top: 1px solid #1e2535;
+    }
+    .queue-progress span { color: #60a5fa; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -256,31 +339,115 @@
 </header>
 
 <main>
-  <!-- Scripts Section -->
+  <!-- Scripts -->
   <section>
-    <div class="section-title">테스트 스크립트</div>
+    <div class="section-title" style="margin-bottom:14px">테스트 스크립트</div>
     <div class="cards" id="cards"></div>
   </section>
 
-  <!-- Log Console -->
-  <section>
-    <div class="section-title">실행 로그</div>
-    <div class="console-wrap">
-      <div class="console-header">
-        <span class="console-title" id="console-label">로그</span>
-        <button class="btn-clear" onclick="clearLog()">지우기</button>
+  <!-- Test Queue -->
+  <div class="section-box" id="box-queue">
+    <div class="section-toggle" onclick="toggleSection('queue')">
+      <div class="section-toggle-left">
+        <span class="section-title">테스트 큐</span>
+        <span class="section-meta" id="queue-meta"></span>
       </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="btn-sm" onclick="event.stopPropagation();clearQueue()">초기화</button>
+        <button class="btn-danger" id="btn-stop-queue" style="display:none" onclick="event.stopPropagation();stopQueue()">■ 중지</button>
+        <button class="btn-run-queue" id="btn-run-queue" onclick="event.stopPropagation();runQueue()" disabled>▶ 순서대로 실행</button>
+        <span class="chevron">▾</span>
+      </div>
+    </div>
+    <div class="section-body">
+      <div id="queue-empty" style="color:#334155;font-size:0.82rem;padding:16px">
+        스크립트 카드에서 <strong style="color:#475569">+ 큐</strong> 버튼을 눌러 추가하세요.
+      </div>
+      <div id="queue-items"></div>
+      <div id="queue-progress" class="queue-progress" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Log Console -->
+  <div class="section-box" id="box-log">
+    <div class="section-toggle" onclick="toggleSection('log')">
+      <div class="section-toggle-left">
+        <span class="section-title">실행 로그</span>
+        <span class="section-meta" id="console-label"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="btn-sm" onclick="event.stopPropagation();clearLog()">지우기</button>
+        <span class="chevron">▾</span>
+      </div>
+    </div>
+    <div class="section-body">
       <div id="log-output"><span style="color:#334155">실행 버튼을 눌러 테스트를 시작하세요.</span></div>
     </div>
-  </section>
+  </div>
 
   <!-- Failure Artifacts -->
-  <section id="artifacts-section">
-    <div class="section-title">최근 실패 아티팩트</div>
-    <div class="artifacts-grid" id="artifacts-grid">
-      <span class="empty-note">불러오는 중…</span>
+  <div class="section-box" id="box-artifacts">
+    <div class="section-toggle" onclick="toggleSection('artifacts')">
+      <div class="section-toggle-left">
+        <span class="section-title">fail 결과</span>
+        <span class="section-meta" id="artifacts-count"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="btn-sm"    onclick="event.stopPropagation();loadArtifacts()">↻</button>
+        <button class="btn-excel" onclick="event.stopPropagation();downloadFile('/api/artifacts-report.xlsx','artifacts-report.xlsx')">⬇ 엑셀</button>
+        <button class="btn-danger" id="btn-artifacts-bulk-delete" style="display:none"
+                onclick="event.stopPropagation();deleteSelectedArtifacts()">선택 삭제 (<span id="artifacts-bulk-count">0</span>개)</button>
+        <span class="chevron">▾</span>
+      </div>
     </div>
-  </section>
+    <div class="section-body">
+      <div class="result-table-wrap">
+        <table class="result-table">
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="cb-all-artifacts" onclick="toggleAllArtifacts(this.checked)" /></th>
+              <th>num</th><th>서비스</th><th>항목명</th><th>실행로그</th><th>결과</th><th>타임스탬프</th><th>스크린샷</th>
+            </tr>
+          </thead>
+          <tbody id="artifacts-tbody">
+            <tr><td colspan="8"><span class="empty-note">불러오는 중…</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reporter -->
+  <div class="section-box" id="box-reporter">
+    <div class="section-toggle" onclick="toggleSection('reporter')">
+      <div class="section-toggle-left">
+        <span class="section-title">결과 리포트</span>
+        <span class="section-meta" id="reporter-count"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="btn-sm"    onclick="event.stopPropagation();loadReporter()">↻</button>
+        <button class="btn-excel" onclick="event.stopPropagation();downloadFile('/api/reporter-report.xlsx','reporter-report.xlsx')">⬇ 엑셀</button>
+        <button class="btn-danger" id="btn-bulk-delete" style="display:none"
+                onclick="event.stopPropagation();deleteSelectedReporter()">선택 삭제 (<span id="bulk-count">0</span>개)</button>
+        <span class="chevron">▾</span>
+      </div>
+    </div>
+    <div class="section-body">
+      <div class="result-table-wrap">
+        <table class="result-table">
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="cb-all-reporter" onclick="toggleAllReporter(this.checked)" /></th>
+              <th>num</th><th>서비스</th><th>항목명</th><th>실행로그</th><th>결과</th><th>타임스탬프</th><th>스크린샷</th>
+            </tr>
+          </thead>
+          <tbody id="reporter-tbody">
+            <tr><td colspan="8"><span class="empty-note">불러오는 중…</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- User Info Modal -->
@@ -338,11 +505,24 @@
   <div class="lb-name" id="lb-name"></div>
 </div>
 
+<!-- Log Modal -->
+<div id="log-modal">
+  <div class="log-modal-inner">
+    <div class="log-modal-header">
+      <span class="log-modal-title" id="log-modal-title"></span>
+      <button class="log-modal-close" onclick="closeLogModal()">×</button>
+    </div>
+    <pre id="log-modal-body"></pre>
+  </div>
+</div>
+
 <script>
-  const state = {};    // scriptId -> { status, runId }
+  // ── State ──────────────────────────────────────────────────────
+  const state = {};
   let activeScript = null;
   let pendingScriptId = null;
 
+  // ── Init ───────────────────────────────────────────────────────
   async function init() {
     const scripts = await fetch('/api/scripts').then(r => r.json());
     const container = document.getElementById('cards');
@@ -351,8 +531,33 @@
       container.insertAdjacentHTML('beforeend', cardHtml(s));
     }
     loadArtifacts();
+    loadReporter();
   }
 
+  // ── Collapsible Sections ────────────────────────────────────────
+  const COLLAPSED_KEY = 'qa-collapsed';
+  function loadCollapsed() {
+    try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]')); }
+    catch { return new Set(); }
+  }
+  function saveCollapsed(set) {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set]));
+  }
+  const collapsed = loadCollapsed();
+  for (const id of collapsed) {
+    document.getElementById(`box-${id}`)?.classList.add('collapsed');
+  }
+
+  function toggleSection(id) {
+    const box = document.getElementById(`box-${id}`);
+    if (!box) return;
+    box.classList.toggle('collapsed');
+    if (box.classList.contains('collapsed')) collapsed.add(id);
+    else collapsed.delete(id);
+    saveCollapsed(collapsed);
+  }
+
+  // ── Script Cards ───────────────────────────────────────────────
   function cardHtml({ id, name }) {
     return `
       <div class="card" id="card-${CSS.escape(id)}">
@@ -364,8 +569,10 @@
           <span class="badge idle" id="badge-${CSS.escape(id)}">대기</span>
         </div>
         <div class="card-footer">
-          <button class="btn btn-run" id="btn-run-${CSS.escape(id)}" onclick="runScript('${id}')">▶ 실행</button>
-          <button class="btn btn-log" id="btn-log-${CSS.escape(id)}" onclick="showLog('${id}')" disabled>로그 보기</button>
+          <button class="btn btn-run"  id="btn-run-${CSS.escape(id)}"  onclick="runScript('${id}')">▶ 실행</button>
+          <button class="btn btn-stop" id="btn-stop-${CSS.escape(id)}" onclick="stopScript('${id}')" disabled>■ 중지</button>
+          <button class="btn btn-log"  id="btn-log-${CSS.escape(id)}"  onclick="showLog('${id}')"   disabled>로그</button>
+          <button class="btn-queue" onclick="addToQueue('${id}', '${name.replace(/'/g, "\\'")}')">+ 큐</button>
         </div>
       </div>`;
   }
@@ -395,9 +602,9 @@
     };
 
     setStatus(scriptId, 'running');
-    appendLog(`\n─── ${scriptId} 시작 ───\n`, 'info');
     document.getElementById('console-label').textContent = scriptId;
     clearLogOutput();
+    appendLog(`─── ${scriptId} 시작 ───\n`, 'info');
 
     const { runId } = await fetch(`/api/run/${encodeURIComponent(scriptId)}`, {
       method: 'POST',
@@ -406,7 +613,6 @@
     }).then(r => r.json());
     state[scriptId].runId = runId;
     activeScript = scriptId;
-
     streamLogs(scriptId, runId);
   }
 
@@ -422,27 +628,32 @@
         appendLog(`\n─── 완료: ${passed ? '✓ PASS' : '✗ FAIL'} (exitCode: ${msg.exitCode}) ───\n`, passed ? 'ok' : 'err');
         es.close();
         loadArtifacts();
+        loadReporter();
       }
     };
-    es.onerror = () => {
-      appendLog('\n[연결 종료]\n', 'warn');
-      es.close();
-    };
+    es.onerror = () => { appendLog('\n[연결 종료]\n', 'warn'); es.close(); };
   }
 
   function setStatus(scriptId, status) {
     state[scriptId].status = status;
-    const card = document.getElementById(`card-${CSS.escape(scriptId)}`);
-    const badge = document.getElementById(`badge-${CSS.escape(scriptId)}`);
-    const btnRun = document.getElementById(`btn-run-${CSS.escape(scriptId)}`);
-    const btnLog = document.getElementById(`btn-log-${CSS.escape(scriptId)}`);
-
-    card.className = `card ${status}`;
+    const card    = document.getElementById(`card-${CSS.escape(scriptId)}`);
+    const badge   = document.getElementById(`badge-${CSS.escape(scriptId)}`);
+    const btnRun  = document.getElementById(`btn-run-${CSS.escape(scriptId)}`);
+    const btnStop = document.getElementById(`btn-stop-${CSS.escape(scriptId)}`);
+    const btnLog  = document.getElementById(`btn-log-${CSS.escape(scriptId)}`);
+    card.className  = `card ${status}`;
     badge.className = `badge ${status}`;
-    badge.textContent = { idle: '대기', running: '실행 중', pass: 'PASS', fail: 'FAIL' }[status];
+    badge.textContent = { idle: '대기', running: '실행 중', pass: 'PASS', fail: 'FAIL' }[status] ?? status;
+    btnRun.disabled  = status === 'running';
+    btnStop.disabled = status !== 'running';
+    btnLog.disabled  = status === 'idle';
+  }
 
-    btnRun.disabled = status === 'running';
-    btnLog.disabled = status === 'idle';
+  async function stopScript(scriptId) {
+    const runId = state[scriptId]?.runId;
+    if (!runId) return;
+    await fetch(`/api/stop/${encodeURIComponent(runId)}`, { method: 'POST' });
+    appendLog('\n─── 중지 요청됨 ───\n', 'warn');
   }
 
   function showLog(scriptId) {
@@ -456,7 +667,6 @@
   const logEl = document.getElementById('log-output');
   function clearLogOutput() { logEl.innerHTML = ''; }
   function clearLog() { clearLogOutput(); }
-
   function appendLog(text, type = '') {
     const span = document.createElement('span');
     span.className = `log-line${type ? ' ' + type : ''}`;
@@ -465,20 +675,251 @@
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  async function loadArtifacts() {
-    const grid = document.getElementById('artifacts-grid');
-    const items = await fetch('/api/artifacts').then(r => r.json());
-    if (!items.length) {
-      grid.innerHTML = '<span class="empty-note">실패 아티팩트 없음</span>';
-      return;
+  // ── Log Modal ─────────────────────────────────────────────────
+  async function showLogModal(logUrl, title) {
+    document.getElementById('log-modal-title').textContent = title;
+    document.getElementById('log-modal-body').textContent = '불러오는 중…';
+    document.getElementById('log-modal').classList.add('open');
+    try {
+      const text = await fetch(logUrl).then(r => r.text());
+      document.getElementById('log-modal-body').textContent = text.trim() || '(로그 내용 없음)';
+    } catch {
+      document.getElementById('log-modal-body').textContent = '(로그를 불러올 수 없음)';
     }
-    grid.innerHTML = items.map(a => `
-      <div class="artifact-item" onclick="openLightbox('${a.url}','${escHtml(a.name)}')">
-        <img src="${a.url}" alt="${escHtml(a.name)}" loading="lazy" />
-        <div class="artifact-name">${escHtml(a.name)}</div>
-      </div>`).join('');
+  }
+  function closeLogModal() {
+    document.getElementById('log-modal').classList.remove('open');
+  }
+  document.getElementById('log-modal').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeLogModal();
+  });
+
+  // ── Shared helpers ────────────────────────────────────────────
+  function logCell(logUrl, label) {
+    if (!logUrl) return '<td><span style="color:#334155;font-size:0.7rem">—</span></td>';
+    const safe = escHtml(logUrl);
+    const safeLabel = escHtml(label);
+    return `<td><button class="btn-log-view" onclick="showLogModal('${safe}','${safeLabel}')">로그 보기</button></td>`;
   }
 
+  function suiteChip(suite) {
+    return `<span style="background:#1e293b;color:#94a3b8;font-size:0.65rem;padding:2px 8px;border-radius:20px;font-weight:600">${escHtml(suite)}</span>`;
+  }
+
+  // ── Artifacts (Fail 결과) ─────────────────────────────────────
+  const artifactsSelected = new Set();
+  const artifactsRowMap   = new Map();
+
+  function updateArtifactsBulkBar() {
+    const n = artifactsSelected.size;
+    document.getElementById('artifacts-bulk-count').textContent = n;
+    document.getElementById('btn-artifacts-bulk-delete').style.display = n > 0 ? '' : 'none';
+  }
+
+  function toggleAllArtifacts(checked) {
+    document.querySelectorAll('.artifact-cb').forEach(cb => {
+      cb.checked = checked;
+      const key = cb.dataset.key;
+      if (!key) return;
+      if (checked) artifactsSelected.add(key);
+      else artifactsSelected.delete(key);
+      cb.closest('tr').classList.toggle('row-selected', checked);
+    });
+    updateArtifactsBulkBar();
+  }
+
+  function toggleArtifactRow(cb) {
+    const key = cb.dataset.key;
+    if (cb.checked) artifactsSelected.add(key);
+    else artifactsSelected.delete(key);
+    cb.closest('tr').classList.toggle('row-selected', cb.checked);
+    const allCbs = document.querySelectorAll('.artifact-cb');
+    document.getElementById('cb-all-artifacts').checked =
+      allCbs.length > 0 && [...allCbs].every(c => c.checked);
+    updateArtifactsBulkBar();
+  }
+
+  async function deleteSelectedArtifacts() {
+    if (!artifactsSelected.size) return;
+    if (!confirm(`선택한 ${artifactsSelected.size}개 항목을 삭제할까요?`)) return;
+    const keys = [...artifactsSelected];
+    let failCount = 0;
+    for (const key of keys) {
+      const parts    = key.split('|');
+      const suite    = parts[0];
+      const filename = parts.slice(2).join('|');
+      try {
+        const res = await fetch(
+          `/api/reporter/${encodeURIComponent(suite)}/failures/${encodeURIComponent(filename)}`,
+          { method: 'DELETE' }
+        );
+        if (res.ok) {
+          artifactsRowMap.get(key)?.remove();
+          artifactsRowMap.delete(key);
+          artifactsSelected.delete(key);
+        } else { failCount++; }
+      } catch { failCount++; }
+    }
+    updateArtifactsBulkBar();
+    document.getElementById('cb-all-artifacts').checked = false;
+    if (failCount > 0) alert(`${failCount}개 항목 삭제에 실패했습니다.`);
+    const tbody = document.getElementById('artifacts-tbody');
+    if (!tbody.querySelector('tr[data-row]')) {
+      tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">실패 아티팩트 없음</span></td></tr>';
+      document.getElementById('artifacts-count').textContent = '';
+    }
+  }
+
+  async function loadArtifacts() {
+    artifactsSelected.clear();
+    artifactsRowMap.clear();
+    updateArtifactsBulkBar();
+    document.getElementById('cb-all-artifacts').checked = false;
+    const tbody = document.getElementById('artifacts-tbody');
+    tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">불러오는 중…</span></td></tr>';
+    const items = await fetch('/api/artifacts').then(r => r.json());
+    document.getElementById('artifacts-count').textContent = items.length ? `${items.length}개` : '';
+    tbody.innerHTML = '';
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">실패 아티팩트 없음</span></td></tr>';
+      return;
+    }
+    for (const a of items) {
+      const key = `${a.suite}|failures|${a.name}`;
+      const tr  = document.createElement('tr');
+      tr.dataset.row = '1';
+      tr.innerHTML = `
+        <td><input type="checkbox" class="artifact-cb" /></td>
+        <td style="color:#475569">${a.idx}</td>
+        <td>${suiteChip(a.suite)}</td>
+        <td style="color:#e2e8f0;font-weight:500">${escHtml(a.scenario)}</td>
+        ${logCell(a.logUrl, `[${a.suite}] ${a.scenario}`)}
+        <td><span class="badge-fail">FAIL</span></td>
+        <td style="color:#475569;font-size:0.72rem">${escHtml(a.timestamp)}</td>
+        <td><img class="thumb" src="${escHtml(a.url)}" alt="${escHtml(a.name)}" loading="lazy" /></td>`;
+
+      const cb = tr.querySelector('.artifact-cb');
+      cb.dataset.key = key;
+      cb.addEventListener('change', () => toggleArtifactRow(cb));
+
+      const img = tr.querySelector('.thumb');
+      img.addEventListener('click', () => openLightbox(a.url, `[${a.suite}] ${a.scenario}`));
+
+      artifactsRowMap.set(key, tr);
+      tbody.appendChild(tr);
+    }
+  }
+
+  // ── Reporter ───────────────────────────────────────────────────
+  const reporterSelected = new Set();
+  const reporterRowMap   = new Map();
+
+  function updateBulkBar() {
+    const n = reporterSelected.size;
+    document.getElementById('bulk-count').textContent = n;
+    document.getElementById('btn-bulk-delete').style.display = n > 0 ? '' : 'none';
+  }
+
+  function toggleAllReporter(checked) {
+    document.querySelectorAll('.reporter-cb').forEach(cb => {
+      cb.checked = checked;
+      const key = cb.dataset.key;
+      if (!key) return;
+      if (checked) reporterSelected.add(key);
+      else reporterSelected.delete(key);
+      cb.closest('tr').classList.toggle('row-selected', checked);
+    });
+    updateBulkBar();
+  }
+
+  function toggleReporterRow(cb) {
+    const key = cb.dataset.key;
+    if (cb.checked) reporterSelected.add(key);
+    else reporterSelected.delete(key);
+    cb.closest('tr').classList.toggle('row-selected', cb.checked);
+    const allCbs = document.querySelectorAll('.reporter-cb');
+    document.getElementById('cb-all-reporter').checked =
+      allCbs.length > 0 && [...allCbs].every(c => c.checked);
+    updateBulkBar();
+  }
+
+  async function deleteSelectedReporter() {
+    if (!reporterSelected.size) return;
+    if (!confirm(`선택한 ${reporterSelected.size}개 항목을 삭제할까요?`)) return;
+    const keys = [...reporterSelected];
+    let failCount = 0;
+    for (const key of keys) {
+      const parts    = key.split('|');
+      const suite    = parts[0];
+      const type     = parts[1];
+      const filename = parts.slice(2).join('|');
+      try {
+        const res = await fetch(
+          `/api/reporter/${encodeURIComponent(suite)}/${type}/${encodeURIComponent(filename)}`,
+          { method: 'DELETE' }
+        );
+        if (res.ok) {
+          reporterRowMap.get(key)?.remove();
+          reporterRowMap.delete(key);
+          reporterSelected.delete(key);
+        } else { failCount++; }
+      } catch { failCount++; }
+    }
+    updateBulkBar();
+    document.getElementById('cb-all-reporter').checked = false;
+    if (failCount > 0) alert(`${failCount}개 항목 삭제에 실패했습니다.`);
+    const tbody = document.getElementById('reporter-tbody');
+    if (!tbody.querySelector('tr[data-row]')) {
+      tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">결과 없음</span></td></tr>';
+      document.getElementById('reporter-count').textContent = '';
+    }
+  }
+
+  async function loadReporter() {
+    reporterSelected.clear();
+    reporterRowMap.clear();
+    updateBulkBar();
+    document.getElementById('cb-all-reporter').checked = false;
+    const tbody = document.getElementById('reporter-tbody');
+    tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">불러오는 중…</span></td></tr>';
+    const items = await fetch('/api/reporter').then(r => r.json());
+    document.getElementById('reporter-count').textContent = items.length ? `${items.length}개` : '';
+    tbody.innerHTML = '';
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="8"><span class="empty-note">결과 없음 — 테스트를 먼저 실행하세요.</span></td></tr>';
+      return;
+    }
+    for (const item of items) {
+      const folderType = item.type === 'screenshot' ? 'screenshots' : 'failures';
+      const key = `${item.suite}|${folderType}|${item.filename}`;
+
+      const tr = document.createElement('tr');
+      tr.dataset.row = '1';
+      tr.innerHTML = `
+        <td><input type="checkbox" class="reporter-cb" /></td>
+        <td style="color:#475569">${item.idx}</td>
+        <td>${suiteChip(item.suite)}</td>
+        <td style="color:#e2e8f0;font-weight:500">${escHtml(item.item)}</td>
+        ${logCell(item.logUrl, item.item)}
+        <td>${item.result === '완료'
+          ? '<span class="badge-done">완료</span>'
+          : '<span class="badge-fail">FAIL</span>'}</td>
+        <td style="color:#475569;font-size:0.72rem">${escHtml(item.timestamp)}</td>
+        <td><img class="thumb" src="${escHtml(item.url)}" alt="${escHtml(item.item)}" loading="lazy" /></td>`;
+
+      const cb = tr.querySelector('.reporter-cb');
+      cb.dataset.key = key;
+      cb.addEventListener('change', () => toggleReporterRow(cb));
+
+      const img = tr.querySelector('.thumb');
+      img.addEventListener('click', () => openLightbox(item.url, item.item));
+
+      reporterRowMap.set(key, tr);
+      tbody.appendChild(tr);
+    }
+  }
+
+  // ── Lightbox ───────────────────────────────────────────────────
   function openLightbox(url, name) {
     document.getElementById('lb-img').src = url;
     document.getElementById('lb-name').textContent = decodeURIComponent(name);
@@ -490,12 +931,214 @@
   document.getElementById('lightbox').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeLightbox();
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeLightbox(); closeLogModal(); }
+  });
+
+  function downloadFile(url, filename) {
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  }
 
   function escHtml(s) {
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Test Queue ─────────────────────────────────────────────────
+  const QUEUE_KEY = 'qa-test-queue';
+  let queue = [];          // [{id, name, status:'pending'|'running'|'pass'|'fail'}]
+  let queueRunning = false;
+  let queueAbort   = false;
+  let queueRunId   = null;
+
+  function saveQueue() {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue.map(({id, name}) => ({id, name}))));
+  }
+  function loadQueueFromStorage() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+      queue = saved.map(({id, name}) => ({id, name, status: 'pending'}));
+      renderQueue();
+    } catch {}
+  }
+
+  function addToQueue(id, name) {
+    queue.push({id, name, status: 'pending'});
+    saveQueue();
+    renderQueue();
+    // Expand queue section if collapsed
+    const box = document.getElementById('box-queue');
+    if (box.classList.contains('collapsed')) toggleSection('queue');
+  }
+
+  function removeFromQueue(idx) {
+    if (queueRunning) return;
+    queue.splice(idx, 1);
+    saveQueue();
+    renderQueue();
+  }
+
+  function clearQueue() {
+    if (queueRunning) return;
+    queue = [];
+    saveQueue();
+    renderQueue();
+  }
+
+  // ── Drag & drop reorder ──
+  let dragIdx = null;
+
+  function onDragStart(e, idx) {
+    dragIdx = idx;
+    e.dataTransfer.effectAllowed = 'move';
+    setTimeout(() => e.target.classList.add('dragging'), 0);
+  }
+  function onDragEnd(e) { e.target.classList.remove('dragging'); }
+  function onDragOver(e, idx) {
+    e.preventDefault();
+    document.querySelectorAll('.queue-item').forEach((el, i) =>
+      el.classList.toggle('drag-over', i === idx && i !== dragIdx));
+  }
+  function onDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+  function onDrop(e, idx) {
+    e.preventDefault();
+    document.querySelectorAll('.queue-item').forEach(el => el.classList.remove('drag-over'));
+    if (dragIdx === null || dragIdx === idx) { dragIdx = null; return; }
+    const [item] = queue.splice(dragIdx, 1);
+    queue.splice(idx, 0, item);
+    dragIdx = null;
+    saveQueue();
+    renderQueue();
+  }
+
+  // ── Render ──
+  const QUEUE_STATUS_HTML = {
+    pending: '<span class="badge idle" style="font-size:0.6rem">대기</span>',
+    running: '<span class="badge running" style="font-size:0.6rem">실행 중</span>',
+    pass:    '<span class="badge pass" style="font-size:0.6rem">PASS</span>',
+    fail:    '<span class="badge fail" style="font-size:0.6rem">FAIL</span>',
+  };
+
+  function renderQueue() {
+    const empty   = document.getElementById('queue-empty');
+    const itemsEl = document.getElementById('queue-items');
+    const runBtn  = document.getElementById('btn-run-queue');
+    const metaEl  = document.getElementById('queue-meta');
+
+    if (!queue.length) {
+      empty.style.display   = '';
+      itemsEl.innerHTML     = '';
+      runBtn.disabled       = true;
+      metaEl.textContent    = '';
+      return;
+    }
+
+    empty.style.display = 'none';
+    runBtn.disabled     = queueRunning;
+    metaEl.textContent  = `${queue.length}개`;
+
+    itemsEl.innerHTML = queue.map((q, i) => `
+      <div class="queue-item" draggable="${!queueRunning}"
+           ondragstart="onDragStart(event,${i})" ondragend="onDragEnd(event)"
+           ondragover="onDragOver(event,${i})" ondragleave="onDragLeave(event)" ondrop="onDrop(event,${i})">
+        <span class="queue-drag" title="드래그하여 순서 변경">⋮⋮</span>
+        <span class="queue-num">${i + 1}</span>
+        <span class="queue-name" title="${escHtml(q.id)}">${escHtml(q.name)}</span>
+        <span class="queue-id">${escHtml(q.id)}</span>
+        ${QUEUE_STATUS_HTML[q.status] ?? ''}
+        <button class="queue-remove" onclick="removeFromQueue(${i})"
+                ${queueRunning ? 'disabled' : ''} title="제거">✕</button>
+      </div>`).join('');
+  }
+
+  function updateQueueControls() {
+    document.getElementById('btn-run-queue').disabled  = queueRunning || !queue.length;
+    document.getElementById('btn-stop-queue').style.display = queueRunning ? '' : 'none';
+    renderQueue();
+  }
+
+  function updateQueueProgress() {
+    const el = document.getElementById('queue-progress');
+    const done  = queue.filter(q => q.status === 'pass' || q.status === 'fail').length;
+    const fails = queue.filter(q => q.status === 'fail').length;
+    if (!queueRunning && done === 0) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.innerHTML = `진행 <span>${done}/${queue.length}</span>  실패 <span style="color:${fails?'#f87171':'#4ade80'}">${fails}개</span>`;
+  }
+
+  // ── Run queue sequentially ──
+  async function runQueue() {
+    if (queueRunning || !queue.length) return;
+    queueRunning = true;
+    queueAbort   = false;
+    queue.forEach(q => { q.status = 'pending'; });
+    updateQueueControls();
+    updateQueueProgress();
+
+    for (let i = 0; i < queue.length; i++) {
+      if (queueAbort) break;
+      queue[i].status = 'running';
+      renderQueue();
+
+      document.getElementById('console-label').textContent = `큐 [${i+1}/${queue.length}]`;
+      clearLogOutput();
+      appendLog(`─── [${i+1}/${queue.length}] ${queue[i].name} ───\n`, 'info');
+
+      const exitCode = await runScriptAsync(queue[i].id);
+      queue[i].status = exitCode === 0 ? 'pass' : 'fail';
+      renderQueue();
+      updateQueueProgress();
+
+      loadArtifacts();
+      loadReporter();
+    }
+
+    queueRunning = false;
+    queueRunId   = null;
+    updateQueueControls();
+
+    const fails = queue.filter(q => q.status === 'fail').length;
+    appendLog(`\n─── 큐 완료: ${queue.length - fails}/${queue.length} PASS ───\n`, fails === 0 ? 'ok' : 'err');
+  }
+
+  async function stopQueue() {
+    queueAbort = true;
+    if (queueRunId) {
+      await fetch(`/api/stop/${encodeURIComponent(queueRunId)}`, { method: 'POST' }).catch(() => {});
+    }
+    appendLog('\n─── 큐 중지 요청됨 ───\n', 'warn');
+  }
+
+  function runScriptAsync(scriptId) {
+    return new Promise(async (resolve) => {
+      try {
+        const {runId} = await fetch(`/api/run/${encodeURIComponent(scriptId)}`, {method:'POST'}).then(r => r.json());
+        queueRunId = runId;
+        setStatus(scriptId, 'running');
+
+        const es = new EventSource(`/api/stream/${runId}`);
+        es.onmessage = (e) => {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'log') appendLog(msg.text);
+          if (msg.type === 'done') {
+            const passed = msg.exitCode === 0;
+            setStatus(scriptId, passed ? 'pass' : 'fail');
+            appendLog(`\n─── ${passed ? '✓ PASS' : '✗ FAIL'} (exitCode: ${msg.exitCode}) ───\n`, passed ? 'ok' : 'err');
+            es.close();
+            resolve(msg.exitCode ?? 1);
+          }
+        };
+        es.onerror = () => { appendLog('\n[연결 종료]\n', 'warn'); es.close(); resolve(1); };
+      } catch (err) {
+        appendLog(`\n[오류: ${err.message}]\n`, 'err');
+        resolve(1);
+      }
+    });
   }
 
   init();
+  loadQueueFromStorage();
 </script>
 </body>
 </html>

@@ -20,6 +20,8 @@ node_modules/
 failure_artifacts/
 screenshots/
 reports/
+reporter/
 *.log
 *.png
+*.mp4
 .DS_Store

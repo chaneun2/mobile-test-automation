@@ -14,9 +14,11 @@
   },
   "//": "디바이스 여러 대일 때: npm run test:pay --device=R3CW70JR8LH",
   "dependencies": {
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "playwright": "^1.53.0",
-    "webdriverio": "^9.15.0"
+    "webdriverio": "^9.15.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
