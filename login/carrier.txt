@@ -1,1 +1,0 @@
- //android.widget.TextView[@resource-id="com.lcacApp:id/tv_bottom_sheet_list_item_title" and @text="SKT 알뜰폰"]
