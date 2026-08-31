@@ -16,10 +16,6 @@ const app = express();
 app.use(express.json());
 
 const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
-  'test:login': {
-    name: '앱 로그인',
-    cmd: ['node', '--import', 'tsx/esm', 'login/login_test.ts'],
-  },
   'test:credit-card': {
     name: '신용카드 신청',
     cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'],
@@ -27,10 +23,6 @@ const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
   'test:pay': {
     name: 'Pay 결제',
     cmd: ['node', '--import', 'tsx/esm', 'Pay/pay.ts'],
-  },
-  'naver-shopping': {
-    name: '네이버 쇼핑',
-    cmd: ['node', '--import', 'tsx/esm', 'Pay/naver-shopping.ts'],
   },
   '로그인테스트': {
     name: '로그인테스트',
