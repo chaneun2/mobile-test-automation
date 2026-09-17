@@ -1,9 +1,9 @@
 import express from 'express';
 import { spawn } from 'child_process';
-import { readdir } from 'fs/promises';
+import { readdir, mkdir } from 'fs/promises';
 import { writeFileSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
-import { tmpdir } from 'os';
+import { tmpdir, homedir } from 'os';
 import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
 import { existsSync } from 'fs';
@@ -15,7 +15,7 @@ const PORT = 3000;
 const app = express();
 app.use(express.json());
 
-const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
+const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }> = {
   'test:credit-card': {
     name: '신용카드 신청',
     cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'],
@@ -23,10 +23,6 @@ const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
   'test:pay': {
     name: 'Pay 결제',
     cmd: ['node', '--import', 'tsx/esm', 'Pay/pay.ts'],
-  },
-  '로그인테스트': {
-    name: '로그인테스트',
-    cmd: ['node', '--import', 'tsx/esm', 'login/login.ts'],
   },
   'test:menu': {
     name: '전체메뉴 (전체)',
@@ -52,6 +48,36 @@ const SCRIPTS: Record<string, { name: string; cmd: string[] }> = {
     name: '전체메뉴 - 내 가게 탭',
     cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|내 가게 탭', 'menu/menu_test.ts'],
   },
+  // ── 02.Login ──────────────────────────────────────────────────
+  'log:daily': {
+    name: '로그인_일일점검',
+    cmd: ['sh', '-c', [
+      'node --import tsx/esm 02.Login/Log_11.ts',
+      'node --import tsx/esm 02.Login/Log_01.ts',
+      'node --import tsx/esm 02.Login/Log_02.ts',
+      'node --import tsx/esm 02.Login/Log_10.ts',
+      'node --import tsx/esm 02.Login/Log_03.ts',
+      'node --import tsx/esm 02.Login/Log_20.ts',
+      'node --import tsx/esm 02.Login/Log_21.ts',
+      'node --import tsx/esm 02.Login/Log_16.ts',
+    ].join(' ; ')],
+  },
+  // 아래는 "로그인_일일점검" 큐 실행용으로만 쓰임 (카드로는 안 보임, hidden:true)
+  'log:01': { hidden: true, name: 'Log_01. MO인증 실패 시, 얼럿 노출 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_01.ts'] },
+  'log:02': { hidden: true, name: 'Log_02. 휴인증 및 MO인증 후 카드 비밀번호 입력 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_02.ts'] },
+  'log:03': { hidden: true, name: 'Log_03~05. 간편번호→생체등록→관심사→홈', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_03.ts'] },
+  'log:16': { hidden: true, name: 'Log_16~17. 간편번호 재설정 (오입력 5회→재설정 완료)', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_16.ts'] },
+  // 'log:06': { name: 'Log_06. 카드인증(이름입력 오류)', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_06.ts'] },
+  // 'log:07': { name: 'Log_07. 카드인증 간편번호 설정', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_07.ts'] },
+  // 'log:08': { name: 'Log_08. 카드인증 생체인증 등록', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_08.ts'] },
+  // 'log:09': { name: 'Log_09. 카드인증 생체인증 취소', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_09.ts'] },
+  'log:10': { hidden: true, name: 'Log_10. 간편번호 설정 전 이탈 시, 얼럿 호출 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_10.ts'] },
+  'log:11': { hidden: true, name: 'Log_11~14. 아이디(휴대폰 인증)→정보입력→인증번호입력→비밀번호입력', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_11.ts'] },
+  'log:15': { name: 'Log_15. 생체인증 로그인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_15.ts'] },
+  'log:18': { name: 'Log_18. 간편번호 재설정', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_18.ts'] },
+  //'log:19': { name: 'Log_19. 간편번호 재설정 취소', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_19.ts'] },
+  'log:20': { hidden: true, name: 'Log_20. 자동로그인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_20.ts'] },
+  'log:21': { hidden: true, name: 'Log_21. 로그아웃', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_21.ts'] },
 };
 
 type Run = {
@@ -71,7 +97,9 @@ app.get('/', (_req, res) => {
 
 app.get('/api/scripts', (_req, res) => {
   res.json(
-    Object.entries(SCRIPTS).map(([id, s]) => ({ id, name: s.name }))
+    Object.entries(SCRIPTS)
+      .filter(([, s]) => !s.hidden)
+      .map(([id, s]) => ({ id, name: s.name }))
   );
 });
 
@@ -87,11 +115,14 @@ app.post('/api/run/:scriptId', (req, res) => {
   const run: Run = { scriptId, logs: [], done: false, exitCode: null, startedAt: Date.now() };
   runs.set(runId, run);
 
-  const { name = '', birth = '', sex = '', cardpw = '', pw = '', mobile = '' } = req.body ?? {};
+  const {
+    name = '', birth = '', sex = '', cardpw = '', pw = '', mobile = '',
+    phone = '', jumin = '', cardno = '', expiry = '', cvc = '',
+    userid = '', userpw = '', userpw2 = '',
+  } = req.body ?? {};
 
-  // 사용자 정보를 임시 파일에 저장해서 자식 프로세스에 전달
   const userInfoFile = join(tmpdir(), `qa-user-${runId}.json`);
-  writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, mobile }));
+  writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 }));
 
   const env = { ...process.env, USER_INFO_FILE: userInfoFile };
   const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT, env });
@@ -419,6 +450,53 @@ app.get('/api/reporter-report.xlsx', async (_req, res) => {
   res.send(buf);
 });
 
+// "로그인_일일점검" 큐 완료 후 결과 리포트를 로컬 파일로 저장
+// (브라우저 다운로드가 아니라, 서버가 직접 파일시스템에 씀 - 로컬에서 도는 대시보드라 가능)
+app.post('/api/daily-check-report', async (req, res) => {
+  const items: { id: string; name: string; status: string }[] = req.body?.items ?? [];
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('일일점검 결과');
+  ws.columns = [
+    { header: '순번',   key: 'idx',    width: 6  },
+    { header: 'TC',     key: 'name',   width: 50 },
+    { header: '결과',   key: 'result', width: 10 },
+    { header: '스크린샷', key: 'img',  width: 16 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).height = 18;
+
+  for (const [i, item] of items.entries()) {
+    const isFail = item.status === 'fail';
+    const row = ws.addRow({ idx: i + 1, name: item.name, result: isFail ? 'FAIL' : 'PASS' });
+    row.alignment = { vertical: 'middle' };
+
+    if (isFail) {
+      // id 형식: 'log:11' → 리포터 폴더명 'Log_11'
+      const suite = 'Log_' + item.id.split(':')[1];
+      const failDir = join(REPORTER_DIR, suite, 'failures');
+      const files = await readdir(failDir).catch(() => [] as string[]);
+      // 파일명에 타임스탬프가 있어 문자열 정렬 = 시간순 정렬, 가장 최근(이번 실행) 것을 씀
+      const pngs = files.filter(f => f.endsWith('.png')).sort();
+      const latest = pngs[pngs.length - 1];
+      if (latest) {
+        const filePath = join(failDir, latest);
+        row.height = 120;
+        const imageId = wb.addImage({ filename: filePath, extension: 'png' });
+        ws.addImage(imageId, { tl: { col: 3, row: row.number - 1 }, ext: { width: 80, height: 160 } });
+      }
+    }
+  }
+
+  const outDir = join(homedir(), 'Documents', 'health_check_Report');
+  await mkdir(outDir, { recursive: true });
+
+  const ts = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+  const outPath = join(outDir, `로그인_일일점검_${ts}.xlsx`);
+  await wb.xlsx.writeFile(outPath);
+
+  res.json({ ok: true, path: outPath });
+});
 
 app.listen(PORT, () => {
   console.log(`\n  QA 대시보드: http://localhost:${PORT}\n`);
