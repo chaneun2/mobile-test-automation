@@ -1,5 +1,6 @@
 import { createInterface } from 'readline';
 import { execSync } from 'child_process';
+import { ensureAppium } from './00.Common/common.js';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -63,6 +64,7 @@ export async function getDeviceId(): Promise<string> {
   return _deviceId!;
 }
 
+
 export async function createDriver(): Promise<Browser> {
   const deviceId = await getDeviceId();
   return remote({
@@ -74,6 +76,8 @@ export async function createDriver(): Promise<Browser> {
       'appium:deviceName': deviceId,
       'appium:automationName': 'UiAutomator2',
       'appium:noReset': true,
+      // driver.pause()처럼 서버에 명령을 안 보내는 대기가 길면 기본 60초 만에 세션이 끊기므로 늘려줌
+      'appium:newCommandTimeout': 600,
     },
   });
 }
@@ -83,7 +87,7 @@ function kstTimestamp() {
   return d.toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
 }
 
-export function useDriver(suite = 'general', setup?: () => Promise<void>) {
+export function useDriver(suite = 'general', options: { noReset?: boolean } = {}) {
   const failuresDir    = join(__dirname, 'reporter', suite, 'failures');
   const screenshotsDir = join(__dirname, 'reporter', suite, 'screenshots');
   mkdirSync(failuresDir, { recursive: true });
@@ -92,18 +96,28 @@ export function useDriver(suite = 'general', setup?: () => Promise<void>) {
   const ctx = { driver: null as unknown as Browser };
 
   before(async () => {
-    if (setup) await setup();
+    await ensureAppium();
     ctx.driver = await createDriver();
   });
 
   after(async () => {
-    await ctx.driver?.deleteSession();
+    try {
+      await ctx.driver?.deleteSession();
+    } catch (err) {
+      // 긴 대기(driver.pause) 이후 커넥션이 끊겨 세션 정리 요청만 실패하는 경우가 있어 무시
+      console.warn('[after] deleteSession 실패(무시):', err);
+    }
   });
 
   beforeEach(async () => {
+    if (!options.noReset) {
+      // noReset: false(기본)이면 매 테스트 전 앱 종료 → 독립 실행 보장
+      try { await ctx.driver.terminateApp('com.lcacApp'); } catch {}
+      await ctx.driver.pause(500);
+    }
     await ctx.driver.startRecordingScreen({
       videoSize: '1080x1920',
-      timeLimit: '180',
+      timeLimit: '360',
       bitRate: 3000000,
     });
   });
