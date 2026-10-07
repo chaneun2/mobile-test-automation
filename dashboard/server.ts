@@ -187,6 +187,29 @@ const PORT = 3000;
 const app = express();
 app.use(express.json());
 
+// "로그인_일일점검" 큐의 스크립트 id → TC 문서(일일점검_TC)의 TC_ID 매핑
+// TC 문서의 Log 번호를 자동화 스크립트 번호와 동일하게 맞춰뒀기 때문에
+// (Log_11.ts → TC의 Log_11, Log_12, Log_13, Log_14), 새 스크립트를 추가할 땐
+// TC 문서에도 같은 번호로 행을 만들고, 여러 TC를 한 번에 검증하는 그룹 스크립트라면
+// 여기에 이어지는 번호들을 나열해주면 됨.
+const DAILY_LOGIN_TC_MAP: Record<string, string[]> = {
+  'log:01': ['Log_01'],
+  'log:02': ['Log_02'],
+  'log:03': ['Log_03', 'Log_04', 'Log_05'],
+  'log:10': ['Log_10'],
+  'log:11': ['Log_11', 'Log_12', 'Log_13', 'Log_14'],
+  'log:16': ['Log_16', 'Log_17'],
+  'log:20': ['Log_20'],
+  'log:21': ['Log_21'],
+};
+
+const TC_TEMPLATE_PATH = join(homedir(), 'Documents', 'health_check_Report', '_template', '일일점검_TC_template.xlsx');
+
+// TC 문서의 로그인 파트 전체 범위(Log_01~Log_21). "로그인_일일점검" 큐가 커버하지
+// 못하는 번호(Log_06~09, Log_15, Log_18, Log_19 등)는 이번 실행에서 아예 돌지
+// 않은 것이므로 ABORTED로 표시한다.
+const ALL_LOGIN_TC_IDS = Array.from({ length: 21 }, (_, i) => `Log_${String(i + 1).padStart(2, '0')}`);
+
 const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }> = {
   'test:credit-card': { hidden: true, name: '신용카드 신청', cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'] },
   'test:pay':         { hidden: true, name: 'Pay 결제',     cmd: ['node', '--import', 'tsx/esm', 'Pay/pay.ts'] },
@@ -778,6 +801,64 @@ app.get('/api/reporter-report.xlsx', async (_req, res) => {
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.send(buf);
 });
+
+// "일일점검_TC" 문서 형식으로 결과를 채워서 health_check_Report에 오늘 날짜로 저장
+// TC_TEMPLATE_PATH의 빈 템플릿을 불러와 TC_ID(A열) 기준으로 행을 찾은 뒤
+// 테스트 결과(AOS) 열에 PASS/FAIL/ABORTED를 기입한다. 템플릿에 없는 파일이면 조용히 스킵.
+// 이 템플릿 파일은 레거시 VML 셀 코멘트를 갖고 있어 exceljs가 로드 단계에서
+// 에러를 내므로(worksheet-xform reconcile), 이 작업만 python(openpyxl) 스크립트에 위임한다.
+function generateDailyLoginTcReport(items: { id: string; name: string; status: string }[]): Promise<string | null> {
+  if (!existsSync(TC_TEMPLATE_PATH)) return Promise.resolve(null);
+
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const outDir = join(homedir(), 'Documents', 'health_check_Report');
+  const outPath = join(outDir, `일일점검_TC_v.1.8_${dateStr}.xlsx`);
+
+  const results: { tcId: string; result: string }[] = [];
+  const covered = new Set<string>();
+  for (const item of items) {
+    const tcIds = DAILY_LOGIN_TC_MAP[item.id];
+    if (!tcIds) continue;
+    const result = item.status === 'fail' ? 'FAIL' : 'PASS';
+    for (const tcId of tcIds) {
+      results.push({ tcId, result });
+      covered.add(tcId);
+    }
+  }
+  if (results.length === 0) return Promise.resolve(null);
+
+  // 이번 큐에 없는 로그인 TC는 실행 자체가 안 된 것이므로 ABORTED 처리
+  for (const tcId of ALL_LOGIN_TC_IDS) {
+    if (!covered.has(tcId)) results.push({ tcId, result: 'ABORTED' });
+  }
+
+  return mkdir(outDir, { recursive: true }).then(() => new Promise((resolve) => {
+    const proc = spawn('python3', [join(ROOT, 'dashboard', 'fill_tc_report.py')]);
+    let stdout = '';
+    let stderr = '';
+    proc.stdout.on('data', (d) => { stdout += d.toString(); });
+    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        console.error('generateDailyLoginTcReport failed:', stderr);
+        resolve(null);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout.trim());
+        if (parsed.notFound?.length) {
+          console.error('TC_ID를 찾지 못함:', parsed.notFound);
+        }
+        resolve(parsed.ok ? parsed.outputPath : null);
+      } catch {
+        resolve(null);
+      }
+    });
+    proc.stdin.write(JSON.stringify({ templatePath: TC_TEMPLATE_PATH, outputPath: outPath, results }));
+    proc.stdin.end();
+  }));
+}
 
 // "로그인_일일점검" 큐 완료 후 결과 리포트를 로컬 파일로 저장
 // (브라우저 다운로드가 아니라, 서버가 직접 파일시스템에 씀 - 로컬에서 도는 대시보드라 가능)
