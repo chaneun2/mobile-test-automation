@@ -3,7 +3,7 @@ import { spawn } from 'child_process';
 import { readdir, mkdir, readFile } from 'fs/promises';
 import { writeFileSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
-import { tmpdir } from 'os';
+import { tmpdir, homedir } from 'os';
 import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
 import { existsSync } from 'fs';
@@ -261,11 +261,12 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
   'all:daily': {
     name: '일일점검(로그인+메뉴)_팀즈연동',
     cmd: ['sh', '-c', [
-      // reporter 폴더 초기화 (Log_01~18, Menu_01~75, 구형 menu 폴더 모두 삭제)
-      `rm -rf reporter/Log_* reporter/menu ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      // reporter 폴더 초기화 (Log_*, Menu_00~75, 구형 menu 폴더 모두 삭제)
+      `rm -rf reporter/Log_* reporter/menu reporter/Menu_00 ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
       // 로그인 23개 순차 실행
       ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
-      // 전체메뉴 75개 순차 실행
+      // 전체메뉴 초기화(Menu_00) + 75개 순차 실행
+      `node --import tsx/esm 05.Menu/Menu_00.ts`,
       ...Array.from({ length: 75 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`),
     ].join(' ; ')],
   },
@@ -298,7 +299,8 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
     name: '전체메뉴_일일점검',
     cmd: ['sh', '-c', [
       // 실행 전 메뉴 reporter 초기화
-      `rm -rf reporter/menu ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      `rm -rf reporter/menu reporter/Menu_00 ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      'node --import tsx/esm 05.Menu/Menu_00.ts',
       'node --import tsx/esm 05.Menu/Menu_01.ts',
       'node --import tsx/esm 05.Menu/Menu_02.ts',
       'node --import tsx/esm 05.Menu/Menu_03.ts',

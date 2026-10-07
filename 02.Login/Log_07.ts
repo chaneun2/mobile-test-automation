@@ -50,22 +50,21 @@ describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 ON 점검', () 
       // }
 
       // 자동로그인 체크박스 확인 → 꺼져 있으면 ON으로 변경
-      const autoLoginCheckbox = ctx.driver.$('id=com.lcacApp:id/cb_auto_login');
+      const autoLoginCheckbox = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/cb_auto_login")');
       await autoLoginCheckbox.waitForDisplayed({ timeout: 10000 });
       if ((await autoLoginCheckbox.getAttribute('checked')) === 'false') {
         await autoLoginCheckbox.click();
+        // 변경 시에만 확인 팝업 처리 (이미 ON이면 팝업 미노출)
+        const confirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
+        await confirmBtn.waitForDisplayed({ timeout: 10000 });
+        await confirmBtn.click();
+        await ctx.driver.pause(1000);
       }
 
-      // 자동로그인 변경 확인 팝업 확인 버튼
-      const confirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
-      await confirmBtn.waitForDisplayed({ timeout: 10000 });
-      await confirmBtn.click();
-      await ctx.driver.pause(1000);
-
-      // 팝업 닫힘 후 체크박스 재조회 (팝업 닫히면서 재렌더링되어 이전 참조가 stale해짐)
-      const autoLoginCheckboxAfter = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/cb_auto_login")');
-      await autoLoginCheckboxAfter.waitForDisplayed({ timeout: 5000 });
-      autoLoginOn = (await autoLoginCheckboxAfter.getAttribute('checked')) === 'true';
+      // 최종 상태 확인: ON이면 PASS, OFF이면 FAIL
+      const autoLoginCheckboxFinal = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/cb_auto_login")');
+      await autoLoginCheckboxFinal.waitForDisplayed({ timeout: 5000 });
+      autoLoginOn = (await autoLoginCheckboxFinal.getAttribute('checked')) === 'true';
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
