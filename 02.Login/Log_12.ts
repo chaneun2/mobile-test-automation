@@ -6,12 +6,12 @@ import { enterSecureKeypadText } from '../00.Common/common.js';
 
 const { userid, userpw: testPassword } = await getUserInfo();
 
-describe('시작하기 > 아이디 로그인 > 홈 화면 진입 점검', () => {
-  // Log_11 종료 상태(앱 등록계정 초기화 완료)에서 앱 재실행 후 아이디 로그인
+describe('시작하기 > 아이디 로그인 > 로그인 불가 얼럿 노출 점검', () => {
+  // Log_11 종료 상태에서 앱 재실행 후 아이디/PW 로그인 시도
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_12', { noReset: true });
 
-  test('Log_12-1. 앱 재실행 > 아이디 로그인 > 아이디/비밀번호 입력 > 홈 화면 노출', async (t) => {
-    let homePageShown = false;
+  test('Log_12-1. 앱 재실행 > 아이디/비밀번호 입력 > 로그인 불가 얼럿 노출', async (t) => {
+    let alertShown = false;
     try {
       // 앱 재실행
       await ctx.driver.terminateApp('com.lcacApp');
@@ -19,7 +19,7 @@ describe('시작하기 > 아이디 로그인 > 홈 화면 진입 점검', () => 
       await ctx.driver.activateApp('com.lcacApp');
       await ctx.driver.pause(2000);
 
-      // 위치 권한 등 팝업 처리
+      // 팝업 처리
       const locaConfirmBtn = ctx.driver.$('//android.widget.Button[@resource-id="com.lcacApp:id/bt_loca_confirm"]');
       if (await locaConfirmBtn.isExisting() && await locaConfirmBtn.isDisplayed()) {
         await locaConfirmBtn.click();
@@ -42,15 +42,15 @@ describe('시작하기 > 아이디 로그인 > 홈 화면 진입 점검', () => 
       await pwInput.click();
       await enterSecureKeypadText(ctx.driver, testPassword);
 
-      // 홈 화면 노출 확인 (하단 네비게이션 첫 번째 버튼 clickable=true 이면 pass)
-      const homeNavBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/main_footer"]/android.view.View/android.view.View[1]');
-      await homeNavBtn.waitForDisplayed({ timeout: 15000 });
-      homePageShown = (await homeNavBtn.getAttribute('clickable')) === 'true';
+      // 로그인 불가 얼럿 메시지 노출 확인
+      const alertMsg = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/tv_loca_message")');
+      await alertMsg.waitForDisplayed({ timeout: 10000 });
+      alertShown = await alertMsg.isDisplayed();
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
-    assert.ok(homePageShown, '아이디 로그인 후 홈 화면이 노출되지 않음');
+    assert.ok(alertShown, '아이디/비밀번호 로그인 시 로그인 불가 얼럿이 노출되지 않음');
   });
 });

@@ -990,8 +990,8 @@ app.post('/api/combined-report', async (req, res) => {
     }
   }
 
-  // ── 전체메뉴 (Menu_01 ~ Menu_75) — suite당 1행 ─────────────────
-  const menuSuites = Array.from({ length: 75 }, (_, i) => `Menu_${String(i + 1).padStart(2, '0')}`);
+  // ── 전체메뉴 (Menu_00 ~ Menu_75) — suite당 1행 ─────────────────
+  const menuSuites = ['Menu_00', ...Array.from({ length: 75 }, (_, i) => `Menu_${String(i + 1).padStart(2, '0')}`) ];
   for (const suite of menuSuites) {
     const suiteDir = join(REPORTER_DIR, suite);
     if (!existsSync(suiteDir)) continue; // 실행 안 된 파일은 스킵
