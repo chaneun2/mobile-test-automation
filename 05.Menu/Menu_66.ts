@@ -1,0 +1,18 @@
+import { test, describe } from 'node:test';
+import { useDriver } from '../base.js';
+import { enterFullMenu, tapMenuItemOnce } from './app_menu.js';
+
+describe('전체메뉴 > 혜택 > 정부지원 혜택', () => {
+  const { ctx, captureFailure } = useDriver('Menu_66');
+
+  test('Menu_66. 국가바우처 진입 확인', async (t) => {
+    try {
+      await enterFullMenu(ctx.driver);
+      await ctx.driver.pause(3000);
+      await tapMenuItemOnce(ctx.driver, '혜택', '국가바우처');
+    } catch (e) {
+      await captureFailure(t.name);
+      throw e;
+    }
+  });
+});

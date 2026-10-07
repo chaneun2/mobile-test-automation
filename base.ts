@@ -87,13 +87,37 @@ function kstTimestamp() {
   return d.toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
 }
 
+/**
+ * useDriver(suite)
+ *
+ * 각 테스트 파일에서 호출하여 WebdriverIO 세션 + 스크린샷/영상 저장 기능을 제공합니다.
+ *
+ * [스크린샷 저장 규칙]
+ *   - PASS: afterEach에서 자동으로 captureSuccess 호출
+ *           → reporter/{suite}/screenshots/{TC명}_{시각}.png
+ *   - FAIL: 테스트 catch 블록에서 captureFailure(t.name) 직접 호출
+ *           → reporter/{suite}/failures/{TC명}_{시각}.png + .mp4 + .log
+ *
+ * [reporter 폴더 구조]
+ *   reporter/
+ *     Log_01/          ← 로그인 TC 1개
+ *       screenshots/   ← PASS 스크린샷
+ *       failures/      ← FAIL 스크린샷 + 영상
+ *     Menu_01/         ← 메뉴 TC 1개
+ *       screenshots/
+ *       failures/
+ */
 export function useDriver(suite = 'general', options: { noReset?: boolean } = {}) {
+  // 스크린샷/실패 저장 폴더 — 모듈 로드 시점에 생성 (폴더 존재 = 해당 TC 실행됨으로 판단)
   const failuresDir    = join(__dirname, 'reporter', suite, 'failures');
   const screenshotsDir = join(__dirname, 'reporter', suite, 'screenshots');
   mkdirSync(failuresDir, { recursive: true });
   mkdirSync(screenshotsDir, { recursive: true });
 
   const ctx = { driver: null as unknown as Browser };
+  // captureFailure/captureSuccess 호출 여부 추적 — afterEach 중복 호출 방지
+  let failureCaptured = false;
+  let successCaptured = false;
 
   before(async () => {
     await ensureAppium();
@@ -110,11 +134,16 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
   });
 
   beforeEach(async () => {
+    failureCaptured = false; // 매 TC 시작 시 초기화
+    successCaptured = false;
     if (!options.noReset) {
       // noReset: false(기본)이면 매 테스트 전 앱 종료 → 독립 실행 보장
       try { await ctx.driver.terminateApp('com.lcacApp'); } catch {}
       await ctx.driver.pause(500);
+      await ctx.driver.activateApp('com.lcacApp');
+      await ctx.driver.pause(2000);
     }
+    // 화면 녹화 시작 (FAIL 시 영상 저장에 사용)
     await ctx.driver.startRecordingScreen({
       videoSize: '1080x1920',
       timeLimit: '360',
@@ -122,12 +151,19 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
     });
   });
 
-  afterEach(async () => {
-    await ctx.driver.stopRecordingScreen();
+  afterEach(async (t) => {
+    // FAIL도 아니고 이미 captureSuccess도 호출하지 않은 경우에만 PASS 스크린샷 자동 저장
+    if (!failureCaptured && !successCaptured) {
+      try { await captureSuccess(t.name); } catch (e) { _origLog(`[afterEach] 스크린샷 실패: ${e}`); }
+    }
+    // 화면 녹화 종료 (FAIL 시 captureFailure에서 이미 종료했을 수 있으므로 오류 무시)
+    try { await ctx.driver.stopRecordingScreen(); } catch {}
   });
 
+  // PASS 스크린샷 저장 → reporter/{suite}/screenshots/
   async function captureSuccess(testName: string) {
-    await ctx.driver.pause(2000);
+    successCaptured = true; // afterEach의 중복 captureSuccess 호출 억제
+    await ctx.driver.pause(2000); // 화면 안정화 대기
     const ts = kstTimestamp();
     const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
     const logs = flushLogs();
@@ -137,7 +173,10 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
     _origLog(`[PASS] reporter/${suite}/screenshots/${safeName}_${ts}.png`);
   }
 
+  // FAIL 스크린샷 + 영상 저장 → reporter/{suite}/failures/
+  // 테스트 catch 블록에서 직접 호출: await captureFailure(t.name)
   async function captureFailure(testName: string) {
+    failureCaptured = true; // afterEach의 captureSuccess 호출 억제
     const ts = kstTimestamp();
     const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
     const logs = flushLogs();

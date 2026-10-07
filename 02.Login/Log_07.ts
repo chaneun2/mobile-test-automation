@@ -1,87 +1,76 @@
 import { test, describe } from 'node:test';
+import assert from 'node:assert';
 import { useDriver } from '../base.js';
 import { getUserInfo } from '../user-input.js';
-import { doMoAuthSend, enterSimplePin } from '../00.Common/common.js';
+const { pw: simplePin } = await getUserInfo();
 
-const { name: userName, birth: userBirth, sex, cardpw, pw: simplePin, mobile, cardno, expiry, cvc } = await getUserInfo();
+describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 ON 점검', () => {
+  // Log_06 종료 상태(자동로그인 OFF, 홈 화면)에서 앱 재시작 없이 이어서 진행
+  const { ctx, captureFailure, captureSuccess } = useDriver('Log_07', { noReset: true });
 
-// Log_06과 동일한 선행 flow (내 명의 아님 > 카드인증 > MO인증 > 계좌인증)
-// Log_06.ts의 doCardAuth와 동일 - 여기서는 간편번호까지 진행
-async function doCardAuthToSimplePin(driver: any) {
-  await driver.activateApp('com.lcacApp');
-  await driver.pause(2000);
-
-  const locaBtn = driver.$('//android.widget.Button[@resource-id="com.lcacApp:id/bt_loca_confirm"]');
-  if (await locaBtn.isExisting() && await locaBtn.isDisplayed()) await locaBtn.click();
-
-  const notMyPhoneBtn = driver.$('//android.widget.TextView[contains(@text,"내 명의 휴대폰이 아니라면")]');
-  await notMyPhoneBtn.waitForDisplayed({ timeout: 10000 });
-  await notMyPhoneBtn.click();
-
-  const authBtn = driver.$('android=new UiSelector().text("인증하기")');
-  await authBtn.waitForDisplayed({ timeout: 10000 });
-  await authBtn.click();
-
-  const cardNoInput = driver.$('//android.widget.EditText[contains(@hint,"카드번호")]');
-  await cardNoInput.waitForDisplayed({ timeout: 10000 });
-  await cardNoInput.click();
-  await cardNoInput.setValue(cardno);
-
-  const expiryInput = driver.$('//android.widget.EditText[contains(@hint,"유효기간")]');
-  await expiryInput.waitForDisplayed({ timeout: 5000 });
-  await expiryInput.click();
-  await expiryInput.setValue(expiry);
-
-  const cvcInput = driver.$('//android.widget.EditText[contains(@hint,"CVC")]');
-  await cvcInput.waitForDisplayed({ timeout: 5000 });
-  await cvcInput.click();
-  await cvcInput.setValue(cvc);
-
-  for (const digit of cardpw) {
-    const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
-    await key.waitForDisplayed({ timeout: 5000 });
-    await key.click();
-  }
-
-  const nextBtn = driver.$('android=new UiSelector().text("다음")');
-  await nextBtn.waitForDisplayed({ timeout: 5000 });
-  await nextBtn.click();
-
-  const requestAuthBtn = driver.$('id=com.lcacApp:id/buttonRequestAuth');
-  await requestAuthBtn.waitForDisplayed({ timeout: 10000 });
-  await requestAuthBtn.click();
-
-  const termsBtn = driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth');
-  await termsBtn.waitForDisplayed();
-  await termsBtn.click();
-
-  const authcheck = driver.$('id=com.lcacApp:id/buttonBottomSheet');
-  await authcheck.waitForDisplayed({ timeout: 10000 });
-  await authcheck.click();
-
-  await doMoAuthSend(driver);
-
-  // 계좌 인증 완료 TODO: 계좌 인증 UI 확인 필요
-  const accountAuthBtn = driver.$('android=new UiSelector().text("인증완료")');
-  await accountAuthBtn.waitForDisplayed({ timeout: 15000 });
-  await accountAuthBtn.click();
-
-  await enterSimplePin(driver, simplePin);
-}
-
-describe('Log_07. 인증 > 내 명의 휴대폰이 아니라면 > 간편번호 설정', () => {
-  const { ctx, captureFailure, captureSuccess } = useDriver('Log_07');
-
-  test('Log_07-1. 간편번호 설정 2회 완료 후 지문등록 페이지 노출', async (t) => {
+  test('Log_07-1. 앱 재실행 후 설정에서 자동로그인 ON 변경', async (t) => {
+    let autoLoginOn = false;
     try {
-      await doCardAuthToSimplePin(ctx.driver);
+      // 앱 재실행 — 자동로그인 OFF 상태이므로 간편번호 로그인 화면이 노출됨
+      await ctx.driver.terminateApp('com.lcacApp');
+      await ctx.driver.pause(500);
+      await ctx.driver.activateApp('com.lcacApp');
+      await ctx.driver.pause(2000);
 
-      const biometricPage = ctx.driver.$('//android.widget.TextView[contains(@text,"지문")]');
-      await biometricPage.waitForDisplayed({ timeout: 10000 });
+      // 자동로그인이 꺼져 있으면 간편번호 로그인 화면이 뜨므로 먼저 로그인
+      const pinLoginPage = ctx.driver.$('//android.widget.TextView[contains(@text,"간편번호 로그인")]');
+      if (await pinLoginPage.isExisting()) {
+        for (const digit of simplePin) {
+          const key = ctx.driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+          await key.waitForDisplayed({ timeout: 5000 });
+          await key.click();
+        }
+        await ctx.driver.pause(1000);
+      }
+
+      // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭 (좌표)
+      // try {
+      //   const menuBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(6)');
+      //   await menuBtn.waitForDisplayed({ timeout: 10000 });
+      //   await menuBtn.click();
+      // } catch {
+      await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
+        .move({ duration: 0, x: 1007, y: 170 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
+      // }
+      await ctx.driver.pause(1000);
+
+      // 전체메뉴에서 "설정" 버튼 클릭 (좌표)
+      // try {
+      //   const settingMenu = ctx.driver.$('//android.widget.TextView[@text="설정"]');
+      //   await settingMenu.waitForDisplayed({ timeout: 10000 });
+      //   await settingMenu.click();
+      // } catch {
+      await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
+        .move({ duration: 0, x: 1002, y: 164 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
+      // }
+
+      // 자동로그인 체크박스 확인 → 꺼져 있으면 ON으로 변경
+      const autoLoginCheckbox = ctx.driver.$('id=com.lcacApp:id/cb_auto_login');
+      await autoLoginCheckbox.waitForDisplayed({ timeout: 10000 });
+      if ((await autoLoginCheckbox.getAttribute('checked')) === 'false') {
+        await autoLoginCheckbox.click();
+      }
+
+      // 자동로그인 변경 확인 팝업 확인 버튼
+      const confirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
+      await confirmBtn.waitForDisplayed({ timeout: 10000 });
+      await confirmBtn.click();
+      await ctx.driver.pause(1000);
+
+      // 팝업 닫힘 후 체크박스 재조회 (팝업 닫히면서 재렌더링되어 이전 참조가 stale해짐)
+      const autoLoginCheckboxAfter = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/cb_auto_login")');
+      await autoLoginCheckboxAfter.waitForDisplayed({ timeout: 5000 });
+      autoLoginOn = (await autoLoginCheckboxAfter.getAttribute('checked')) === 'true';
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
+    assert.ok(autoLoginOn, '자동로그인 설정이 ON으로 변경되지 않음');
   });
 });

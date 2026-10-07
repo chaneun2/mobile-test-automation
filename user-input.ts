@@ -20,6 +20,7 @@ export async function getUserInfo() {
       sex:    data.sex    ?? '',
       cardpw: data.cardpw ?? '',
       pw:     data.pw     ?? '',
+      pw2:    data.pw2    ?? '',
       mobile: data.mobile ?? '',
       cardno: data.cardno ?? '',
       expiry: data.expiry ?? '',
@@ -38,6 +39,7 @@ export async function getUserInfo() {
   const sex       = await ask(rl, '성별 (남:1, 여:2): ');
   const cardpw    = await ask(rl, '카드 비밀번호: ');
   const pw        = await ask(rl, '간편번호: ');
+  const pw2       = await ask(rl, '간편번호2 (재설정용 다른 번호): ');
   const mobileNum = await ask(rl, '통신사 (1.SKT 2.KT 3.LG U+ 4.SKT알뜰 5.KT알뜰 6.LG알뜰): ');
   const mobile    = CARRIERS[mobileNum] ?? mobileNum;
   const phone     = await ask(rl, '휴대폰번호 (숫자만, 예: 01012345678): ');
@@ -49,5 +51,5 @@ export async function getUserInfo() {
   const userpw    = await ask(rl, '비밀번호1 (영문+숫자+특수문자 8~20자): ');
   const userpw2   = await ask(rl, '비밀번호2 (비밀번호1과 다른 값, 동일비밀번호 거부 시 대체용): ');
   rl.close();
-  return { name, birth, sex, cardpw, pw, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 };
+  return { name, birth, sex, cardpw, pw, pw2, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 };
 }

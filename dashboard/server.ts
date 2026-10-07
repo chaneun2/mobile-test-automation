@@ -1,9 +1,9 @@
 import express from 'express';
 import { spawn } from 'child_process';
-import { readdir, mkdir } from 'fs/promises';
+import { readdir, mkdir, readFile } from 'fs/promises';
 import { writeFileSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
-import { tmpdir, homedir } from 'os';
+import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
 import { existsSync } from 'fs';
@@ -11,73 +11,423 @@ import { existsSync } from 'fs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 
+/**
+ * ── Microsoft Graph API — Teams 자동 리포팅 ──────────────────────
+ *
+ * [전체 흐름]
+ *   all:daily 완료
+ *     → /api/combined-report (POST)
+ *     → 엑셀 생성 (Desktop/QA_daily/전체_일일점검_*.xlsx)
+ *     → sendToTeams()
+ *         ① getGraphToken()          : 사용자 access_token 발급 (refresh_token 사용)
+ *         ② uploadToTeamsChannel()   : 엑셀 파일을 채널 SharePoint에 업로드
+ *         ③ postChannelMessage()     : PASS/FAIL 카운트 + 파일 링크를 채널에 게시
+ *
+ * [인증 방식]
+ *   - ChannelMessage.Send 권한은 애플리케이션 권한이 없음 → Delegated(위임) 권한만 존재
+ *   - 따라서 사용자 토큰이 필요 → get-teams-token.ts 로 1회 로그인 후 refresh_token 발급
+ *   - refresh_token은 .env의 TEAMS_REFRESH_TOKEN에 저장, 사용 시마다 자동 갱신(90일 연장)
+ *
+ * [.env 필수 항목]
+ *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   : Azure AD 앱 등록 정보
+ *   TEAMS_TEAM_ID, TEAMS_CHANNEL_ID       : 대상 팀/채널 ID
+ *   TEAMS_REFRESH_TOKEN                   : get-teams-token.ts 로 발급한 토큰
+ */
+
+/**
+ * Microsoft Graph API용 access_token 발급
+ *   - TEAMS_REFRESH_TOKEN 있음 → 사용자 토큰 (ChannelMessage.Send 가능)
+ *   - 없음 → client credentials fallback (파일 업로드만 가능, 메시지 전송 불가)
+ */
+async function getGraphToken(): Promise<string> {
+  const { TENANT_ID, CLIENT_ID, CLIENT_SECRET, TEAMS_REFRESH_TOKEN } = process.env;
+
+  if (TEAMS_REFRESH_TOKEN) {
+    // Public client 앱이므로 client_secret 없이 refresh_token만으로 갱신
+    const body = new URLSearchParams({
+      grant_type:    'refresh_token',
+      client_id:     CLIENT_ID!,
+      refresh_token: TEAMS_REFRESH_TOKEN,
+      scope:         'https://graph.microsoft.com/ChannelMessage.Send https://graph.microsoft.com/Files.ReadWrite.All offline_access',
+    });
+    const res  = await fetch(`https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const data = await res.json() as any;
+    if (data.access_token) {
+      // 갱신된 refresh_token을 메모리에 반영 (재시작 전까지 유효, 재시작 시 .env 값 재로드)
+      if (data.refresh_token) process.env.TEAMS_REFRESH_TOKEN = data.refresh_token;
+      return data.access_token;
+    }
+    console.warn('[Teams] refresh_token 갱신 실패, client_credentials로 fallback:', data);
+  }
+
+  // fallback: client credentials — ChannelMessage.Send 미지원으로 메시지 전송 시 403 발생
+  const body = new URLSearchParams({
+    grant_type:    'client_credentials',
+    client_id:     CLIENT_ID!,
+    client_secret: CLIENT_SECRET!,
+    scope:         'https://graph.microsoft.com/.default',
+  });
+  const res  = await fetch(`https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const data = await res.json() as any;
+  if (!data.access_token) throw new Error(`토큰 오류: ${JSON.stringify(data)}`);
+  return data.access_token;
+}
+
+/**
+ * 엑셀 파일을 Teams 채널의 SharePoint 문서 라이브러리에 업로드
+ * Graph API: GET /teams/{id}/channels/{id}/filesFolder → PUT /drives/{id}/items/{id}:/{name}:/content
+ * 반환값: 업로드된 파일의 SharePoint webUrl
+ */
+async function uploadToTeamsChannel(token: string, fileBuffer: Buffer, fileName: string): Promise<string> {
+  const { TEAMS_TEAM_ID: teamId, TEAMS_CHANNEL_ID: channelId } = process.env;
+
+  const folderRes = await fetch(
+    `https://graph.microsoft.com/v1.0/teams/${teamId}/channels/${channelId}/filesFolder`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const folder = await folderRes.json() as any;
+  const driveId  = folder.parentReference?.driveId;
+  const folderId = folder.id;
+  if (!driveId || !folderId) throw new Error(`파일 폴더 조회 실패: ${JSON.stringify(folder)}`);
+
+  // 25 MB 이하 단순 업로드 (QA 리포트 Excel 크기에 충분)
+  const uploadRes = await fetch(
+    `https://graph.microsoft.com/v1.0/drives/${driveId}/items/${folderId}:/${encodeURIComponent(fileName)}:/content`,
+    {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(fileBuffer),
+    },
+  );
+  const uploaded = await uploadRes.json() as any;
+  if (!uploaded.webUrl) throw new Error(`파일 업로드 실패: ${JSON.stringify(uploaded)}`);
+  return uploaded.webUrl;
+}
+
+/**
+ * Teams 채널에 점검 결과 메시지 게시
+ * Graph API: POST /teams/{id}/channels/{id}/messages
+ * 메시지 형식: HTML 테이블 (PASS/FAIL 건수 + 파일 링크)
+ */
+async function postChannelMessage(
+  token: string,
+  summary: string,
+  fileUrl: string,
+  counts: { pass: number; fail: number; total: number },
+): Promise<void> {
+  const { TEAMS_TEAM_ID: teamId, TEAMS_CHANNEL_ID: channelId } = process.env;
+
+  const lines     = summary.split('\n');
+  const title     = lines[0] ?? '';
+  const failItems = lines.slice(2).join('<br/>');
+  const failColor = '#d13438';
+
+  const html = `
+<h3>${title}</h3>
+<p style="color:#605e5c;font-size:0.85em">* 해당 게시물은 AI 활용한 자동 리포팅으로 일부 결과 값이 상이할 수 있습니다.</p>
+<table>
+  <tr>
+    <td style="padding:4px 16px 4px 0"><b>✅ PASS</b></td>
+    <td style="color:#107c10;font-size:1.2em"><b>${counts.pass}건</b></td>
+  </tr>
+  <tr>
+    <td style="padding:4px 16px 4px 0"><b>❌ FAIL</b></td>
+    <td style="color:${failColor};font-size:1.2em"><b>${counts.fail}건</b></td>
+  </tr>
+  <tr>
+    <td style="padding:4px 16px 4px 0">전체</td>
+    <td>${counts.total}건</td>
+  </tr>
+</table>
+${failItems ? `<p style="color:${failColor}">${failItems}</p>` : '<p style="color:#107c10">🎉 전체 통과</p>'}
+<p><a href="${fileUrl}">📎 엑셀 리포트 열기</a></p>`;
+
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/teams/${teamId}/channels/${channelId}/messages`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: { contentType: 'html', content: html } }),
+    },
+  );
+  if (!res.ok) throw new Error(`메시지 전송 실패: ${res.status} ${await res.text()}`);
+}
+
+/**
+ * Teams 전송 진입점 — 파일 업로드 + 메시지 게시를 순차 실행
+ * /api/combined-report 완료 후 호출됨
+ */
+async function sendToTeams(
+  filePath: string,
+  summary: string,
+  counts: { pass: number; fail: number; total: number },
+): Promise<void> {
+  const required = ['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'TEAMS_TEAM_ID', 'TEAMS_CHANNEL_ID'];
+  if (required.some(k => !process.env[k])) {
+    console.log('[Teams] 환경변수 미설정 — 전송 스킵');
+    return;
+  }
+  const token      = await getGraphToken();
+  const fileBuffer = await readFile(filePath);
+  const fileName   = filePath.split('/').pop()!;
+  const fileUrl    = await uploadToTeamsChannel(token, fileBuffer, fileName);
+  await postChannelMessage(token, summary, fileUrl, counts);
+  console.log(`[Teams] 전송 완료: ${fileUrl}`);
+}
+
 const PORT = 3000;
 const app = express();
 app.use(express.json());
 
 const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }> = {
-  'test:credit-card': {
-    name: '신용카드 신청',
-    cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'],
-  },
-  'test:pay': {
-    name: 'Pay 결제',
-    cmd: ['node', '--import', 'tsx/esm', 'Pay/pay.ts'],
-  },
-  'test:menu': {
-    name: '전체메뉴 (전체)',
-    cmd: ['node', '--import', 'tsx/esm', 'menu/menu_test.ts'],
-  },
-  'test:menu:card': {
-    name: '전체메뉴 - 카드 탭',
-    cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|카드 탭', 'menu/menu_test.ts'],
-  },
-  'test:menu:finance': {
-    name: '전체메뉴 - 금융 탭',
-    cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|금융 탭', 'menu/menu_test.ts'],
-  },
-  'test:menu:benefits': {
-    name: '전체메뉴 - 혜택 탭',
-    cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|혜택 탭', 'menu/menu_test.ts'],
-  },
-  'test:menu:social': {
-    name: '전체메뉴 - 사회공헌 탭',
-    cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|사회공헌 탭', 'menu/menu_test.ts'],
-  },
-  'test:menu:mystore': {
-    name: '전체메뉴 - 내 가게 탭',
-    cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|내 가게 탭', 'menu/menu_test.ts'],
-  },
+  'test:credit-card': { hidden: true, name: '신용카드 신청', cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'] },
+  'test:pay':         { hidden: true, name: 'Pay 결제',     cmd: ['node', '--import', 'tsx/esm', 'Pay/pay.ts'] },
+  'test:menu':        { hidden: true, name: '전체메뉴 (전체)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/menu_test.ts'] },
+  'test:menu:card':   { hidden: true, name: '전체메뉴 - 카드 탭',   cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|카드 탭',   '05.Menu/menu_test.ts'] },
+  'test:menu:finance':  { hidden: true, name: '전체메뉴 - 금융 탭',  cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|금융 탭',  '05.Menu/menu_test.ts'] },
+  'test:menu:benefits': { hidden: true, name: '전체메뉴 - 혜택 탭',  cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|혜택 탭',  '05.Menu/menu_test.ts'] },
+  'test:menu:social':   { hidden: true, name: '전체메뉴 - 사회공헌 탭', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|사회공헌 탭', '05.Menu/menu_test.ts'] },
+  'test:menu:mystore':  { hidden: true, name: '전체메뉴 - 내 가게 탭', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|내 가게 탭', '05.Menu/menu_test.ts'] },
+
   // ── 02.Login ──────────────────────────────────────────────────
-  'log:daily': {
-    name: '로그인_일일점검',
+  /**
+   * 테스트 실행용 — Log_01~18만 순차 실행 후 Excel 생성 (Teams 전송 없음)
+   * 완료 시 index.html에서 /api/combined-report 자동 호출 (Teams 전송 없음)
+   * reporter/Log_* 전체 삭제 후 실행 → 리포트에 실행한 케이스만 포함됨
+   */
+  'log:15-23': {
+    name: '로그인_테스트(15~23)',
     cmd: ['sh', '-c', [
-      'node --import tsx/esm 02.Login/Log_11.ts',
-      'node --import tsx/esm 02.Login/Log_01.ts',
-      'node --import tsx/esm 02.Login/Log_02.ts',
-      'node --import tsx/esm 02.Login/Log_10.ts',
-      'node --import tsx/esm 02.Login/Log_03.ts',
-      'node --import tsx/esm 02.Login/Log_20.ts',
-      'node --import tsx/esm 02.Login/Log_21.ts',
-      'node --import tsx/esm 02.Login/Log_16.ts',
+      `rm -rf reporter/Log_15 reporter/Log_16 reporter/Log_17 reporter/Log_18 reporter/Log_19 reporter/Log_20 reporter/Log_21 reporter/Log_22 reporter/Log_23`,
+      ...Array.from({ length: 9 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 15).padStart(2, '0')}.ts`),
     ].join(' ; ')],
   },
-  // 아래는 "로그인_일일점검" 큐 실행용으로만 쓰임 (카드로는 안 보임, hidden:true)
-  'log:01': { hidden: true, name: 'Log_01. MO인증 실패 시, 얼럿 노출 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_01.ts'] },
-  'log:02': { hidden: true, name: 'Log_02. 휴인증 및 MO인증 후 카드 비밀번호 입력 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_02.ts'] },
-  'log:03': { hidden: true, name: 'Log_03~05. 간편번호→생체등록→관심사→홈', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_03.ts'] },
-  'log:16': { hidden: true, name: 'Log_16~17. 간편번호 재설정 (오입력 5회→재설정 완료)', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_16.ts'] },
-  // 'log:06': { name: 'Log_06. 카드인증(이름입력 오류)', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_06.ts'] },
-  // 'log:07': { name: 'Log_07. 카드인증 간편번호 설정', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_07.ts'] },
-  // 'log:08': { name: 'Log_08. 카드인증 생체인증 등록', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_08.ts'] },
-  // 'log:09': { name: 'Log_09. 카드인증 생체인증 취소', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_09.ts'] },
-  'log:10': { hidden: true, name: 'Log_10. 간편번호 설정 전 이탈 시, 얼럿 호출 확인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_10.ts'] },
-  'log:11': { hidden: true, name: 'Log_11~14. 아이디(휴대폰 인증)→정보입력→인증번호입력→비밀번호입력', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_11.ts'] },
-  'log:15': { name: 'Log_15. 생체인증 로그인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_15.ts'] },
-  'log:18': { name: 'Log_18. 간편번호 재설정', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_18.ts'] },
-  //'log:19': { name: 'Log_19. 간편번호 재설정 취소', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_19.ts'] },
-  'log:20': { hidden: true, name: 'Log_20. 자동로그인', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_20.ts'] },
-  'log:21': { hidden: true, name: 'Log_21. 로그아웃', cmd: ['node', '--import', 'tsx/esm', '02.Login/Log_21.ts'] },
+  'log:test': {
+    name: '로그인_테스트(01~23)',
+    cmd: ['sh', '-c', [
+      // 이전 실행 결과 전체 삭제 (Log_* 모두 제거 → 실행된 것만 리포트에 포함)
+      `rm -rf reporter/Log_*`,
+      // Log_01~23 순차 실행
+      ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
+    ].join(' ; ')],
+  },
+  'log:daily': {
+    name: '로그인_일일점검',
+    cmd: ['sh', '-c', Array.from({ length: 31 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`).join(' ; ')],
+  },
+  /**
+   * 일일점검 전체 실행 + Teams 자동 리포팅
+   *
+   * [실행 순서]
+   *   1. reporter 폴더 초기화 (이전 실행 결과 누적 방지)
+   *   2. 로그인 TC 31개 순차 실행 (02.Login/Log_01.ts ~ Log_31.ts)
+   *   3. 전체메뉴 TC 75개 순차 실행 (05.Menu/Menu_01.ts ~ Menu_75.ts)
+   *
+   * [완료 후 — index.html에서 자동 트리거]
+   *   → /api/combined-report (POST) 호출
+   *   → 엑셀 생성 + Teams 채널 게시
+   */
+  'all:daily': {
+    name: '일일점검(로그인+메뉴)_팀즈연동',
+    cmd: ['sh', '-c', [
+      // reporter 폴더 초기화 (Log_01~18, Menu_01~75, 구형 menu 폴더 모두 삭제)
+      `rm -rf reporter/Log_* reporter/menu ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      // 로그인 23개 순차 실행
+      ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
+      // 전체메뉴 75개 순차 실행
+      ...Array.from({ length: 75 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`),
+    ].join(' ; ')],
+  },
+  // 아래는 "로그인_일일점검" 큐 실행용 (hidden:true)
+  ...Object.fromEntries(Array.from({ length: 31 }, (_, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    return [`log:${n}`, { hidden: true, name: `일일점검_로그인${i + 1}`, cmd: ['node', '--import', 'tsx/esm', `02.Login/Log_${n}.ts`] }];
+  })),
+
+  // ── 홈 화면 ────────────────────────────────────────────────────
+  'test:home':          { hidden: true, name: '홈 화면 (전체)',      cmd: ['node', '--import', 'tsx/esm', 'home/home_test.ts'] },
+  'test:home:header':   { hidden: true, name: '홈 화면 - 헤더 기능', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '홈 화면 랜딩|헤더 기능',          'home/home_test.ts'] },
+  'test:home:quickmenu':{ hidden: true, name: '홈 화면 - 퀵메뉴',   cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '홈 화면 랜딩|홈 퀵메뉴',          'home/home_test.ts'] },
+  'test:home:tabs':     { hidden: true, name: '홈 화면 - 하단 탭',  cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '홈 화면 랜딩|하단 탭 네비게이션', 'home/home_test.ts'] },
+
+  // ── MY 탭 ───────────────────────────────────────────────────────
+  'test:my':            { hidden: true, name: 'MY 탭 (전체)',     cmd: ['node', '--import', 'tsx/esm', 'my/my_test.ts'] },
+  'test:my:memberinfo': { hidden: true, name: 'MY 탭 - 회원 정보', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', 'MY 탭 진입|회원 정보', 'my/my_test.ts'] },
+  'test:my:support':    { hidden: true, name: 'MY 탭 - 고객지원',  cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', 'MY 탭 진입|고객지원',  'my/my_test.ts'] },
+  'test:my:settings':   { hidden: true, name: 'MY 탭 - 앱 설정',  cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', 'MY 탭 진입|앱 설정',   'my/my_test.ts'] },
+
+  // ── 고객지원 ────────────────────────────────────────────────────
+  'test:cs':         { hidden: true, name: '고객지원 (전체)',       cmd: ['node', '--import', 'tsx/esm', 'cs/cs_test.ts'] },
+  'test:cs:channel': { hidden: true, name: '고객지원 - 상담 채널', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '고객지원 진입|상담 채널', 'cs/cs_test.ts'] },
+  'test:cs:faq':     { hidden: true, name: '고객지원 - FAQ',       cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '고객지원 진입|FAQ',      'cs/cs_test.ts'] },
+  'test:cs:emergency': { hidden: true, name: '고객지원 - 긴급 기능', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '고객지원 진입|긴급 기능', 'cs/cs_test.ts'] },
+
+  // ── 05.Menu 일일점검 ────────────────────────────────────────────
+  'menu:daily': {
+    name: '전체메뉴_일일점검',
+    cmd: ['sh', '-c', [
+      // 실행 전 메뉴 reporter 초기화
+      `rm -rf reporter/menu ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      'node --import tsx/esm 05.Menu/Menu_01.ts',
+      'node --import tsx/esm 05.Menu/Menu_02.ts',
+      'node --import tsx/esm 05.Menu/Menu_03.ts',
+      'node --import tsx/esm 05.Menu/Menu_04.ts',
+      'node --import tsx/esm 05.Menu/Menu_05.ts',
+      'node --import tsx/esm 05.Menu/Menu_06.ts',
+      'node --import tsx/esm 05.Menu/Menu_07.ts',
+      'node --import tsx/esm 05.Menu/Menu_08.ts',
+      'node --import tsx/esm 05.Menu/Menu_09.ts',
+      'node --import tsx/esm 05.Menu/Menu_10.ts',
+      'node --import tsx/esm 05.Menu/Menu_11.ts',
+      'node --import tsx/esm 05.Menu/Menu_12.ts',
+      'node --import tsx/esm 05.Menu/Menu_13.ts',
+      'node --import tsx/esm 05.Menu/Menu_14.ts',
+      'node --import tsx/esm 05.Menu/Menu_15.ts',
+      'node --import tsx/esm 05.Menu/Menu_16.ts',
+      'node --import tsx/esm 05.Menu/Menu_17.ts',
+      'node --import tsx/esm 05.Menu/Menu_18.ts',
+      'node --import tsx/esm 05.Menu/Menu_19.ts',
+      'node --import tsx/esm 05.Menu/Menu_20.ts',
+      'node --import tsx/esm 05.Menu/Menu_21.ts',
+      'node --import tsx/esm 05.Menu/Menu_22.ts',
+      'node --import tsx/esm 05.Menu/Menu_23.ts',
+      'node --import tsx/esm 05.Menu/Menu_24.ts',
+      'node --import tsx/esm 05.Menu/Menu_25.ts',
+      'node --import tsx/esm 05.Menu/Menu_26.ts',
+      'node --import tsx/esm 05.Menu/Menu_27.ts',
+      'node --import tsx/esm 05.Menu/Menu_28.ts',
+      'node --import tsx/esm 05.Menu/Menu_29.ts',
+      'node --import tsx/esm 05.Menu/Menu_30.ts',
+      'node --import tsx/esm 05.Menu/Menu_31.ts',
+      'node --import tsx/esm 05.Menu/Menu_32.ts',
+      'node --import tsx/esm 05.Menu/Menu_33.ts',
+      'node --import tsx/esm 05.Menu/Menu_34.ts',
+      'node --import tsx/esm 05.Menu/Menu_35.ts',
+      'node --import tsx/esm 05.Menu/Menu_36.ts',
+      'node --import tsx/esm 05.Menu/Menu_37.ts',
+      'node --import tsx/esm 05.Menu/Menu_38.ts',
+      'node --import tsx/esm 05.Menu/Menu_39.ts',
+      'node --import tsx/esm 05.Menu/Menu_40.ts',
+      'node --import tsx/esm 05.Menu/Menu_41.ts',
+      'node --import tsx/esm 05.Menu/Menu_42.ts',
+      'node --import tsx/esm 05.Menu/Menu_43.ts',
+      'node --import tsx/esm 05.Menu/Menu_44.ts',
+      'node --import tsx/esm 05.Menu/Menu_45.ts',
+      'node --import tsx/esm 05.Menu/Menu_46.ts',
+      'node --import tsx/esm 05.Menu/Menu_47.ts',
+      'node --import tsx/esm 05.Menu/Menu_48.ts',
+      'node --import tsx/esm 05.Menu/Menu_49.ts',
+      'node --import tsx/esm 05.Menu/Menu_50.ts',
+      'node --import tsx/esm 05.Menu/Menu_51.ts',
+      'node --import tsx/esm 05.Menu/Menu_52.ts',
+      'node --import tsx/esm 05.Menu/Menu_53.ts',
+      'node --import tsx/esm 05.Menu/Menu_54.ts',
+      'node --import tsx/esm 05.Menu/Menu_55.ts',
+      'node --import tsx/esm 05.Menu/Menu_56.ts',
+      'node --import tsx/esm 05.Menu/Menu_57.ts',
+      'node --import tsx/esm 05.Menu/Menu_58.ts',
+      'node --import tsx/esm 05.Menu/Menu_59.ts',
+      'node --import tsx/esm 05.Menu/Menu_60.ts',
+      'node --import tsx/esm 05.Menu/Menu_61.ts',
+      'node --import tsx/esm 05.Menu/Menu_62.ts',
+      'node --import tsx/esm 05.Menu/Menu_63.ts',
+      'node --import tsx/esm 05.Menu/Menu_64.ts',
+      'node --import tsx/esm 05.Menu/Menu_65.ts',
+      'node --import tsx/esm 05.Menu/Menu_66.ts',
+      'node --import tsx/esm 05.Menu/Menu_67.ts',
+      'node --import tsx/esm 05.Menu/Menu_68.ts',
+      'node --import tsx/esm 05.Menu/Menu_69.ts',
+      'node --import tsx/esm 05.Menu/Menu_70.ts',
+      'node --import tsx/esm 05.Menu/Menu_71.ts',
+      'node --import tsx/esm 05.Menu/Menu_72.ts',
+      'node --import tsx/esm 05.Menu/Menu_73.ts',
+      'node --import tsx/esm 05.Menu/Menu_74.ts',
+      'node --import tsx/esm 05.Menu/Menu_75.ts',
+    ].join(' ; ')],
+  },
+  'menu:01': { hidden: true, name: 'Menu_01. 카드매니저 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_01.ts'] },
+  'menu:02': { hidden: true, name: 'Menu_02. 이용대금명세서 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_02.ts'] },
+  'menu:03': { hidden: true, name: 'Menu_03. 결제예정금액 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_03.ts'] },
+  'menu:04': { hidden: true, name: 'Menu_04. 이용내역(매출전표) (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_04.ts'] },
+  'menu:05': { hidden: true, name: 'Menu_05. 입금내역 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_05.ts'] },
+  'menu:06': { hidden: true, name: 'Menu_06. 교통·하이패스 이용내역 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_06.ts'] },
+  'menu:07': { hidden: true, name: 'Menu_07. 정기결제 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_07.ts'] },
+  'menu:08': { hidden: true, name: 'Menu_08. 플랜할인 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_08.ts'] },
+  'menu:09': { hidden: true, name: 'Menu_09. 서류발급신청 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_09.ts'] },
+  'menu:10': { hidden: true, name: 'Menu_10. 즉시결제 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_10.ts'] },
+  'menu:11': { hidden: true, name: 'Menu_11. Weekly 자동결제 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_11.ts'] },
+  'menu:12': { hidden: true, name: 'Menu_12. 분할납부 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_12.ts'] },
+  'menu:13': { hidden: true, name: 'Menu_13. LOCA 나누기 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_13.ts'] },
+  'menu:14': { hidden: true, name: 'Menu_14. 일부결제금액이월약정(리볼빙) (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_14.ts'] },
+  'menu:15': { hidden: true, name: 'Menu_15. 이용한도 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_15.ts'] },
+  'menu:16': { hidden: true, name: 'Menu_16. 특별한도 (카드 > 이용금액 결제)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_16.ts'] },
+  'menu:17': { hidden: true, name: 'Menu_17. 신용카드 (카드 > 카드 신청)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_17.ts'] },
+  'menu:18': { hidden: true, name: 'Menu_18. 체크카드 (카드 > 카드 신청)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_18.ts'] },
+  'menu:19': { hidden: true, name: 'Menu_19. 가족카드 (카드 > 카드 신청)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_19.ts'] },
+  'menu:20': { hidden: true, name: 'Menu_20. 상품권·기프트카드 (카드 > 카드 신청)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_20.ts'] },
+  'menu:21': { hidden: true, name: 'Menu_21. 티니카드(용돈카드) (카드 > 카드 신청)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_21.ts'] },
+  'menu:22': { hidden: true, name: 'Menu_22. 분실신고 (카드 > 카드분실)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_22.ts'] },
+  'menu:23': { hidden: true, name: 'Menu_23. 분실신고 해제 (카드 > 카드분실)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_23.ts'] },
+  'menu:24': { hidden: true, name: 'Menu_24. 카드재발급 (카드 > 카드분실)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_24.ts'] },
+  'menu:25': { hidden: true, name: 'Menu_25. 보유카드조회 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_25.ts'] },
+  'menu:26': { hidden: true, name: 'Menu_26. 발급상황 조회 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_26.ts'] },
+  'menu:27': { hidden: true, name: 'Menu_27. 카드 사용등록 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_27.ts'] },
+  'menu:28': { hidden: true, name: 'Menu_28. 결제일 변경 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_28.ts'] },
+  'menu:29': { hidden: true, name: 'Menu_29. 결제계좌 변경 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_29.ts'] },
+  'menu:30': { hidden: true, name: 'Menu_30. 가상계좌 신청·조회 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_30.ts'] },
+  'menu:31': { hidden: true, name: 'Menu_31. 명세서 수령방법 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_31.ts'] },
+  'menu:32': { hidden: true, name: 'Menu_32. 알림 서비스 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_32.ts'] },
+  'menu:33': { hidden: true, name: 'Menu_33. 알림 설정 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_33.ts'] },
+  'menu:34': { hidden: true, name: 'Menu_34. 해외 이용 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_34.ts'] },
+  'menu:35': { hidden: true, name: 'Menu_35. 카드 해지 (카드 > 내 카드 정보)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_35.ts'] },
+  'menu:36': { hidden: true, name: 'Menu_36. 장기카드대출 (금융 > LOCA MONEY)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_36.ts'] },
+  'menu:37': { hidden: true, name: 'Menu_37. 단기카드대출 (금융 > LOCA MONEY)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_37.ts'] },
+  'menu:38': { hidden: true, name: 'Menu_38. 대환대출 (금융 > LOCA MONEY)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_38.ts'] },
+  'menu:39': { hidden: true, name: 'Menu_39. 신용대출 내역조회 (금융 > LOCA MONEY)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_39.ts'] },
+  'menu:40': { hidden: true, name: 'Menu_40. 리스케줄(기간변경) (금융 > LOCA MONEY)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_40.ts'] },
+  'menu:41': { hidden: true, name: 'Menu_41. 오토할부 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_41.ts'] },
+  'menu:42': { hidden: true, name: 'Menu_42. 롯데렌터카 신차장기렌터카 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_42.ts'] },
+  'menu:43': { hidden: true, name: 'Menu_43. 신차일시불 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_43.ts'] },
+  'menu:44': { hidden: true, name: 'Menu_44. 신차카드할부 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_44.ts'] },
+  'menu:45': { hidden: true, name: 'Menu_45. 환승오토 할부유예 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_45.ts'] },
+  'menu:46': { hidden: true, name: 'Menu_46. 중고차일시불 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_46.ts'] },
+  'menu:47': { hidden: true, name: 'Menu_47. 중고차카드할부 (금융 > 자동차 금융)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_47.ts'] },
+  'menu:48': { hidden: true, name: 'Menu_48. 즉시/직장인/사업자대출 내역조회 (금융 > 비회원 신용대출)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_48.ts'] },
+  'menu:49': { hidden: true, name: 'Menu_49. 임대주택전세대출 (금융 > 일반대출)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_49.ts'] },
+  'menu:50': { hidden: true, name: 'Menu_50. 로카숲투어 (혜택 > 로카 투어)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_50.ts'] },
+  'menu:51': { hidden: true, name: 'Menu_51. 혜택플러스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_51.ts'] },
+  'menu:52': { hidden: true, name: 'Menu_52. 혜택리포트 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_52.ts'] },
+  'menu:53': { hidden: true, name: 'Menu_53. 캘린더 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_53.ts'] },
+  'menu:54': { hidden: true, name: 'Menu_54. 로카쓰고 돌려받기 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_54.ts'] },
+  'menu:55': { hidden: true, name: 'Menu_55. 머니모아 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_55.ts'] },
+  'menu:56': { hidden: true, name: 'Menu_56. TOUCH (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_56.ts'] },
+  'menu:57': { hidden: true, name: 'Menu_57. 포인트 조회 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_57.ts'] },
+  'menu:58': { hidden: true, name: 'Menu_58. 내 주변 혜택 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_58.ts'] },
+  'menu:59': { hidden: true, name: 'Menu_59. 진행중 이벤트 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_59.ts'] },
+  'menu:60': { hidden: true, name: 'Menu_60. 띵 콘텐츠 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_60.ts'] },
+  'menu:61': { hidden: true, name: 'Menu_61. 로카파트너스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_61.ts'] },
+  'menu:62': { hidden: true, name: 'Menu_62. LGU+ 5G 무제한 요금제 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_62.ts'] },
+  'menu:63': { hidden: true, name: 'Menu_63. 롯데멤버스 카드 L.POINT 미리적립 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_63.ts'] },
+  'menu:64': { hidden: true, name: 'Menu_64. 티빙 이용권 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_64.ts'] },
+  'menu:65': { hidden: true, name: 'Menu_65. 고유가 피해지원금 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_65.ts'] },
+  'menu:66': { hidden: true, name: 'Menu_66. 국가바우처 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_66.ts'] },
+  'menu:67': { hidden: true, name: 'Menu_67. 교육급여바우처 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_67.ts'] },
+  'menu:68': { hidden: true, name: 'Menu_68. 경차유류세환급 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_68.ts'] },
+  'menu:69': { hidden: true, name: 'Menu_69. 소상공인 경영안정 바우처 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_69.ts'] },
+  'menu:70': { hidden: true, name: 'Menu_70. 항공 (혜택 > 디지로카 트래블)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_70.ts'] },
+  'menu:71': { hidden: true, name: 'Menu_71. 호텔 (혜택 > 디지로카 트래블)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_71.ts'] },
+  'menu:72': { hidden: true, name: 'Menu_72. 렌터카 (혜택 > 디지로카 트래블)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_72.ts'] },
+  'menu:73': { hidden: true, name: 'Menu_73. 포인트 기부 (사회공헌)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_73.ts'] },
+  'menu:74': { hidden: true, name: 'Menu_74. 띵크어스 (사회공헌)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_74.ts'] },
+  'menu:75': { hidden: true, name: 'Menu_75. 내 가게 Selly 홈 (내 가게(Selly))', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_75.ts'] },
 };
 
 type Run = {
@@ -116,13 +466,13 @@ app.post('/api/run/:scriptId', (req, res) => {
   runs.set(runId, run);
 
   const {
-    name = '', birth = '', sex = '', cardpw = '', pw = '', mobile = '',
+    name = '', birth = '', sex = '', cardpw = '', pw = '', pw2 = '', mobile = '',
     phone = '', jumin = '', cardno = '', expiry = '', cvc = '',
     userid = '', userpw = '', userpw2 = '',
   } = req.body ?? {};
 
   const userInfoFile = join(tmpdir(), `qa-user-${runId}.json`);
-  writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 }));
+  writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, pw2, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 }));
 
   const env = { ...process.env, USER_INFO_FILE: userInfoFile };
   const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT, env });
@@ -140,15 +490,7 @@ app.post('/api/run/:scriptId', (req, res) => {
   res.json({ runId });
 });
 
-app.delete('/api/run/:runId', (req, res) => {
-  const run = runs.get(req.params.runId);
-  if (!run) {
-    res.status(404).json({ error: 'Not found' });
-    return;
-  }
-  runs.delete(req.params.runId);
-  res.json({ ok: true });
-});
+
 
 app.post('/api/stop/:runId', (req, res) => {
   const run = runs.get(req.params.runId);
@@ -246,19 +588,6 @@ app.get('/reporter/:suite/failures/:filename', (req, res) => {
   res.sendFile(file);
 });
 
-app.delete('/api/artifacts/:suite/:filename', async (req, res) => {
-  const { unlink } = await import('fs/promises');
-  const dir = join(REPORTER_DIR, decodeURIComponent(req.params.suite), 'failures');
-  const file = join(dir, decodeURIComponent(req.params.filename));
-  try {
-    await unlink(file);
-    await unlink(file.replace(/\.png$/, '.log')).catch(() => {});
-    res.json({ ok: true });
-  } catch {
-    res.status(404).json({ error: 'File not found' });
-  }
-});
-
 // reporter 파일 단건 삭제 (screenshots / failures 공용)
 app.delete('/api/reporter/:suite/:type/:filename', async (req, res) => {
   const { unlink } = await import('fs/promises');
@@ -308,7 +637,7 @@ app.get('/api/reporter', async (_req, res) => {
         const logUrl  = existsSync(join(ssDir, logFile))
           ? `/reporter/${encodeURIComponent(suite)}/screenshots/${encodeURIComponent(logFile)}`
           : null;
-        all.push({ suite, type: 'screenshot', item, result: '완료', timestamp, filename: f,
+        all.push({ suite, type: 'screenshot', item, result: 'PASS', timestamp, filename: f,
           url: `/reporter/${encodeURIComponent(suite)}/screenshots/${encodeURIComponent(f)}`, logUrl });
       }
       // failures
@@ -407,7 +736,7 @@ app.get('/api/reporter-report.xlsx', async (_req, res) => {
       const menuP = parseMenuScreenshot(f);
       const item = menuP ? `${menuP.tab} › ${menuP.item}` : parseArtifact(f).scenario;
       const timestamp = menuP ? menuP.timestamp : parseArtifact(f).timestamp;
-      items.push({ suite, type: 'screenshot', item, result: '완료', timestamp, filename: f, filePath: join(REPORTER_DIR, suite, 'screenshots', f) });
+      items.push({ suite, type: 'screenshot', item, result: 'PASS', timestamp, filename: f, filePath: join(REPORTER_DIR, suite, 'screenshots', f) });
     }
     const failFiles = await readdir(join(REPORTER_DIR, suite, 'failures')).catch(() => [] as string[]);
     for (const f of failFiles.filter(f => f.endsWith('.png'))) {
@@ -452,50 +781,209 @@ app.get('/api/reporter-report.xlsx', async (_req, res) => {
 
 // "로그인_일일점검" 큐 완료 후 결과 리포트를 로컬 파일로 저장
 // (브라우저 다운로드가 아니라, 서버가 직접 파일시스템에 씀 - 로컬에서 도는 대시보드라 가능)
-app.post('/api/daily-check-report', async (req, res) => {
-  const items: { id: string; name: string; status: string }[] = req.body?.items ?? [];
+app.post('/api/daily-check-report', async (_req, res) => {
+  type RI = { name: string; result: 'PASS' | 'FAIL'; timestamp: string; filePath?: string };
+  const reportItems: RI[] = [];
+
+  const suites = Array.from({ length: 31 }, (_, i) => `Log_${String(i + 1).padStart(2, '0')}`);
+
+  for (const suite of suites) {
+    const ssDir   = join(REPORTER_DIR, suite, 'screenshots');
+    const failDir = join(REPORTER_DIR, suite, 'failures');
+    const combined: RI[] = [];
+
+    const ssPngs = (await readdir(ssDir).catch(() => [] as string[])).filter(f => f.endsWith('.png'));
+    for (const f of ssPngs) {
+      const { scenario, timestamp } = parseArtifact(f);
+      combined.push({ name: scenario, result: 'PASS', timestamp });
+    }
+
+    const failPngs = (await readdir(failDir).catch(() => [] as string[])).filter(f => f.endsWith('.png'));
+    for (const f of failPngs) {
+      const { scenario, timestamp } = parseArtifact(f);
+      combined.push({ name: scenario, result: 'FAIL', timestamp, filePath: join(failDir, f) });
+    }
+
+    combined.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    reportItems.push(...combined);
+  }
+
+  if (!reportItems.length) {
+    res.json({ ok: false, error: '리포터 폴더에 결과가 없습니다.' });
+    return;
+  }
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('일일점검 결과');
   ws.columns = [
-    { header: '순번',   key: 'idx',    width: 6  },
-    { header: 'TC',     key: 'name',   width: 50 },
-    { header: '결과',   key: 'result', width: 10 },
-    { header: '스크린샷', key: 'img',  width: 16 },
+    { header: '순번',     key: 'idx',    width: 6  },
+    { header: 'TC',       key: 'name',   width: 60 },
+    { header: '결과',     key: 'result', width: 10 },
+    { header: '스크린샷', key: 'img',    width: 16 },
   ];
   ws.getRow(1).font = { bold: true };
   ws.getRow(1).height = 18;
 
-  for (const [i, item] of items.entries()) {
-    const isFail = item.status === 'fail';
-    const row = ws.addRow({ idx: i + 1, name: item.name, result: isFail ? 'FAIL' : 'PASS' });
+  for (const [i, item] of reportItems.entries()) {
+    const row = ws.addRow({ idx: i + 1, name: item.name, result: item.result });
     row.alignment = { vertical: 'middle' };
 
-    if (isFail) {
-      // id 형식: 'log:11' → 리포터 폴더명 'Log_11'
-      const suite = 'Log_' + item.id.split(':')[1];
-      const failDir = join(REPORTER_DIR, suite, 'failures');
-      const files = await readdir(failDir).catch(() => [] as string[]);
-      // 파일명에 타임스탬프가 있어 문자열 정렬 = 시간순 정렬, 가장 최근(이번 실행) 것을 씀
-      const pngs = files.filter(f => f.endsWith('.png')).sort();
-      const latest = pngs[pngs.length - 1];
-      if (latest) {
-        const filePath = join(failDir, latest);
-        row.height = 120;
-        const imageId = wb.addImage({ filename: filePath, extension: 'png' });
-        ws.addImage(imageId, { tl: { col: 3, row: row.number - 1 }, ext: { width: 80, height: 160 } });
-      }
+    if (item.result === 'FAIL' && item.filePath) {
+      row.height = 120;
+      const imageId = wb.addImage({ filename: item.filePath, extension: 'png' });
+      ws.addImage(imageId, { tl: { col: 3, row: row.number - 1 }, ext: { width: 80, height: 160 } });
     }
   }
 
-  const outDir = join(homedir(), 'Documents', 'health_check_Report');
+  const outDir = '/Users/n00260/Desktop/QA_daily';
   await mkdir(outDir, { recursive: true });
 
   const ts = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
   const outPath = join(outDir, `로그인_일일점검_${ts}.xlsx`);
   await wb.xlsx.writeFile(outPath);
 
-  res.json({ ok: true, path: outPath });
+  const passCount = reportItems.filter(x => x.result === 'PASS').length;
+  const failCount = reportItems.filter(x => x.result === 'FAIL').length;
+  res.json({ ok: true, path: outPath, pass: passCount, fail: failCount });
+});
+
+/**
+ * POST /api/combined-report
+ *
+ * all:daily 완료 후 index.html에서 자동 호출되는 합산 리포트 생성 엔드포인트
+ *
+ * [동작]
+ *   1. reporter/Log_01~31 폴더를 순회하여 로그인 결과 수집 (suite당 1행, 최대 31행)
+ *   2. reporter/Menu_01~75 폴더를 순회하여 메뉴 결과 수집 (suite당 1행, 최대 75행)
+ *   3. ExcelJS로 2개 시트(로그인 점검 / 전체메뉴 점검) Excel 생성
+ *      - PASS/FAIL 모두 스크린샷 셀에 이미지 첨부
+ *   4. sendToTeams()로 파일 업로드 + 채널 메시지 게시
+ *
+ * [결과 판단 기준 (로그인/메뉴 공통)]
+ *   - suite 폴더 없음          → 미실행, 스킵
+ *   - failures/*.png 있음       → FAIL (가장 최근 파일을 스크린샷으로 첨부)
+ *   - failures/*.png 없음       → PASS (screenshots/ 의 가장 최근 파일을 첨부)
+ *
+ * [TC명 결정]
+ *   - 로그인 FAIL: 실패 파일명에서 parseArtifact()로 파싱
+ *   - 로그인 PASS: Log_XX.ts 파일에서 첫 번째 test() 이름 파싱
+ *   - 메뉴 전체:  SCRIPTS['menu:NN'].name 사용 (server.ts 내 hidden 스크립트 명칭)
+ */
+// sendTeams=true 를 명시한 경우(all:daily)에만 Teams 전송, 그 외 기본값은 스킵
+app.post('/api/combined-report', async (req, res) => {
+  const skipTeams = req.query.sendTeams !== 'true';
+  type RI = { section: string; name: string; result: 'PASS' | 'FAIL'; filePath?: string };
+  const loginItems: RI[] = [];
+  const menuItems:  RI[] = [];
+
+  // ── 로그인 (Log_01 ~ Log_31) — suite당 1행 ─────────────────────
+  const loginSuites = Array.from({ length: 31 }, (_, i) => `Log_${String(i + 1).padStart(2, '0')}`);
+  for (const suite of loginSuites) {
+    const suiteDir = join(REPORTER_DIR, suite);
+    if (!existsSync(suiteDir)) continue; // 폴더 없음 = 미실행 → 스킵
+    const failDir  = join(suiteDir, 'failures');
+    const failPngs = (await readdir(failDir).catch(() => [] as string[])).filter(f => f.endsWith('.png')).sort();
+
+    let tcName = suite;
+    if (failPngs.length > 0) {
+      tcName = parseArtifact(failPngs[0]).scenario || suite;
+    } else {
+      // PASS: .ts 파일에서 첫 번째 test() 이름 파싱
+      try {
+        const src = await readFile(join(ROOT, '02.Login', `${suite}.ts`), 'utf-8');
+        const m = src.match(/test\(['"`](.+?)['"`]/);
+        if (m) tcName = m[1];
+      } catch {}
+    }
+
+    if (failPngs.length > 0) {
+      const latest = failPngs[failPngs.length - 1];
+      loginItems.push({ section: '로그인', name: tcName, result: 'FAIL', filePath: join(failDir, latest) });
+    } else {
+      const ssDir  = join(suiteDir, 'screenshots');
+      const ssPngs = (await readdir(ssDir).catch(() => [] as string[])).filter(f => f.endsWith('.png')).sort();
+      const ssFile = ssPngs.length > 0 ? join(ssDir, ssPngs[ssPngs.length - 1]) : undefined;
+      loginItems.push({ section: '로그인', name: tcName, result: 'PASS', filePath: ssFile });
+    }
+  }
+
+  // ── 전체메뉴 (Menu_01 ~ Menu_75) — suite당 1행 ─────────────────
+  const menuSuites = Array.from({ length: 75 }, (_, i) => `Menu_${String(i + 1).padStart(2, '0')}`);
+  for (const suite of menuSuites) {
+    const suiteDir = join(REPORTER_DIR, suite);
+    if (!existsSync(suiteDir)) continue; // 실행 안 된 파일은 스킵
+    const failDir  = join(suiteDir, 'failures');
+    const failPngs = (await readdir(failDir).catch(() => [] as string[])).filter(f => f.endsWith('.png')).sort();
+    const nn     = suite.replace('Menu_', '');
+    const tcName = SCRIPTS[`menu:${nn}`]?.name || suite;
+    if (failPngs.length > 0) {
+      const latest = failPngs[failPngs.length - 1];
+      menuItems.push({ section: '전체메뉴', name: tcName, result: 'FAIL', filePath: join(failDir, latest) });
+    } else {
+      const ssDir  = join(suiteDir, 'screenshots');
+      const ssPngs = (await readdir(ssDir).catch(() => [] as string[])).filter(f => f.endsWith('.png')).sort();
+      const ssFile = ssPngs.length > 0 ? join(ssDir, ssPngs[ssPngs.length - 1]) : undefined;
+      menuItems.push({ section: '전체메뉴', name: tcName, result: 'PASS', filePath: ssFile });
+    }
+  }
+
+  const allItems = [...loginItems, ...menuItems];
+  if (!allItems.length) {
+    res.json({ ok: false, error: '리포터 폴더에 결과가 없습니다.' });
+    return;
+  }
+
+  // ── Excel (시트 2개) ──────────────────────────────────────────
+  const wb = new ExcelJS.Workbook();
+  for (const [sheetName, rows] of [['로그인 점검', loginItems], ['전체메뉴 점검', menuItems]] as const) {
+    const ws = wb.addWorksheet(sheetName);
+    ws.columns = [
+      { header: '순번', key: 'idx',    width: 6  },
+      { header: 'TC',   key: 'name',   width: 60 },
+      { header: '결과', key: 'result', width: 10 },
+      { header: '스크린샷', key: 'img', width: 16 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    ws.getRow(1).height = 18;
+    for (const [i, item] of (rows as RI[]).entries()) {
+      const row = ws.addRow({ idx: i + 1, name: item.name, result: item.result });
+      row.alignment = { vertical: 'middle' };
+      if (item.filePath) {
+        row.height = 120;
+        const imageId = wb.addImage({ filename: item.filePath, extension: 'png' });
+        ws.addImage(imageId, { tl: { col: 3, row: row.number - 1 }, ext: { width: 80, height: 160 } });
+      }
+    }
+  }
+
+  const outDir = '/Users/n00260/Desktop/QA_daily';
+  await mkdir(outDir, { recursive: true });
+  const ts      = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+  const outPath = join(outDir, `전체_일일점검_${ts}.xlsx`);
+  await wb.xlsx.writeFile(outPath);
+
+  // ── Teams 전송 ────────────────────────────────────────────────
+  const loginPass  = loginItems.filter(x => x.result === 'PASS').length;
+  const loginFail  = loginItems.filter(x => x.result === 'FAIL').length;
+  const menuPass   = menuItems.filter(x => x.result === 'PASS').length;
+  const menuFail   = menuItems.filter(x => x.result === 'FAIL').length;
+  const totalPass  = loginPass + menuPass;
+  const totalFail  = loginFail + menuFail;
+  const total      = allItems.length;
+
+  const failedNames = allItems.filter(x => x.result === 'FAIL').map(x => `[${x.section}] ${x.name}`);
+  const summary = [
+    `[Automated Mobile App Test] 자동화 일일점검 결과 (${ts})`,
+    `로그인: PASS ${loginPass} / FAIL ${loginFail} / 전체 ${loginItems.length}건`,
+    `전체메뉴: PASS ${menuPass} / FAIL ${menuFail} / 전체 ${menuItems.length}건`,
+    failedNames.length > 0 ? `⚠️ 실패 항목:\n${failedNames.join('\n')}` : '',
+  ].filter(Boolean).join('\n');
+
+  if (!skipTeams) {
+    try { await sendToTeams(outPath, summary, { pass: totalPass, fail: totalFail, total }); } catch (e) { console.warn('[Teams 전송 실패]', e); }
+  }
+
+  res.json({ ok: true, path: outPath, loginPass, loginFail, menuPass, menuFail, total });
 });
 
 app.listen(PORT, () => {

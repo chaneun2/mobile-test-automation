@@ -345,6 +345,10 @@
           <input id="f-pw" type="password" placeholder="••••••" />
         </div>
         <div class="form-group">
+          <label>간편번호2 (재설정용)</label>
+          <input id="f-pw2" type="password" placeholder="재설정 시 사용할 다른 번호" />
+        </div>
+        <div class="form-group">
           <label>통신사</label>
           <select id="f-mobile">
             <option value="SKT">SKT</option>
@@ -530,7 +534,7 @@
 
   // ── User Info ──────────────────────────────────────────────────
   const USER_INFO_KEY = 'qa-user-info';
-  let savedUserInfo = { name: '', birth: '', sex: '1', cardpw: '', pw: '', mobile: 'SKT', phone: '', jumin: '', cardno: '', expiry: '', cvc: '', userid: '', userpw: '', userpw2: '' };
+  let savedUserInfo = { name: '', birth: '', sex: '1', cardpw: '', pw: '', pw2: '', mobile: 'SKT', phone: '', jumin: '', cardno: '', expiry: '', cvc: '', userid: '', userpw: '', userpw2: '' };
 
   function loadUserInfo() {
     try {
@@ -542,6 +546,7 @@
     document.getElementById('f-sex').value    = savedUserInfo.sex;
     document.getElementById('f-cardpw').value = savedUserInfo.cardpw;
     document.getElementById('f-pw').value     = savedUserInfo.pw;
+    document.getElementById('f-pw2').value    = savedUserInfo.pw2;
     document.getElementById('f-mobile').value = savedUserInfo.mobile;
     document.getElementById('f-phone').value  = savedUserInfo.phone;
     document.getElementById('f-jumin').value  = savedUserInfo.jumin;
@@ -561,6 +566,7 @@
       sex:    document.getElementById('f-sex').value,
       cardpw: document.getElementById('f-cardpw').value.trim(),
       pw:     document.getElementById('f-pw').value.trim(),
+      pw2:    document.getElementById('f-pw2').value.trim(),
       mobile: document.getElementById('f-mobile').value,
       phone:  document.getElementById('f-phone').value.trim(),
       jumin:  document.getElementById('f-jumin').value.trim(),
@@ -621,16 +627,10 @@
 
   // ── Script Cards ───────────────────────────────────────────────
   // "로그인_일일점검" 카드는 개별 실행이 아니라, 테스트 큐에 아래 TC들을 채우고 순서대로 실행함
-  const DAILY_LOGIN_CHECK_ITEMS = [
-    { id: 'log:11', name: 'Log_11~14. 아이디(휴대폰 인증)→정보입력→인증번호입력→비밀번호입력' },
-    { id: 'log:01', name: 'Log_01. MO인증 실패 시, 얼럿 노출 확인' },
-    { id: 'log:02', name: 'Log_02. 휴인증 및 MO인증 후 카드 비밀번호 입력 확인' },
-    { id: 'log:10', name: 'Log_10. 간편번호 설정 전 이탈 시, 얼럿 호출 확인' },
-    { id: 'log:03', name: 'Log_03~05. 간편번호→생체등록→관심사→홈' },
-    { id: 'log:20', name: 'Log_20. 자동로그인' },
-    { id: 'log:21', name: 'Log_21. 로그아웃' },
-    { id: 'log:16', name: 'Log_16~17. 간편번호 재설정 (오입력 5회→재설정 완료)' },
-  ];
+  const DAILY_LOGIN_CHECK_ITEMS = Array.from({ length: 31 }, (_, i) => ({
+    id: `log:${String(i + 1).padStart(2, '0')}`,
+    name: `일일점검_로그인${i + 1}`,
+  }));
 
   async function startDailyLoginCheck() {
     if (queueRunning) return;
@@ -650,7 +650,7 @@
       });
       const data = await res.json();
       if (data.ok) {
-        appendLog(`─── 리포트 저장됨: ${data.path} ───\n`, 'ok');
+        appendLog(`─── 리포트 저장됨 (PASS ${data.pass} / FAIL ${data.fail}): ${data.path} ───\n`, 'ok');
       } else {
         appendLog(`─── 리포트 생성 실패: ${data.error ?? '알 수 없는 오류'} ───\n`, 'err');
       }
@@ -700,7 +700,7 @@
 
   function streamLogs(scriptId, runId) {
     const es = new EventSource(`/api/stream/${runId}`);
-    es.onmessage = (e) => {
+    es.onmessage = async (e) => {
       const msg = JSON.parse(e.data);
       if (msg.type === 'log') {
         appendLog(msg.text);
@@ -711,6 +711,31 @@
         es.close();
         loadArtifacts();
         loadReporter();
+
+        if (scriptId === 'all:daily') {
+          appendLog('\n─── 전체 일일점검 합산 리포트 생성 중... ───\n', 'info');
+          try {
+            const r = await fetch('/api/combined-report?sendTeams=true', { method: 'POST' });
+            const d = await r.json();
+            if (d.ok) appendLog(`─── 리포트 저장됨 (로그인 PASS ${d.loginPass}/FAIL ${d.loginFail} | 메뉴 PASS ${d.menuPass}/FAIL ${d.menuFail} | 총 ${d.total}건): ${d.path} ───\n`, 'ok');
+            else       appendLog(`─── 리포트 생성 실패: ${d.error} ───\n`, 'err');
+          } catch (ex) {
+            appendLog(`─── 리포트 생성 실패: ${ex} ───\n`, 'err');
+          }
+        }
+
+        if (scriptId === 'log:test') {
+          appendLog('\n─── 테스트 리포트 생성 중 (Teams 전송 없음)... ───\n', 'info');
+          try {
+            const r = await fetch('/api/combined-report', { method: 'POST' });
+            const d = await r.json();
+            if (d.ok) appendLog(`─── 리포트 저장됨 (로그인 PASS ${d.loginPass}/FAIL ${d.loginFail} | 총 ${d.total}건): ${d.path} ───\n`, 'ok');
+            else       appendLog(`─── 리포트 생성 실패: ${d.error} ───\n`, 'err');
+          } catch (ex) {
+            appendLog(`─── 리포트 생성 실패: ${ex} ───\n`, 'err');
+          }
+        }
+
       }
     };
     es.onerror = () => { appendLog('\n[연결 종료]\n', 'warn'); es.close(); };
@@ -986,8 +1011,8 @@
         <td>${suiteChip(item.suite)}</td>
         <td style="color:#e2e8f0;font-weight:500">${escHtml(item.item)}</td>
         ${logCell(item.logUrl, item.item)}
-        <td>${item.result === '완료'
-          ? '<span class="badge-done">완료</span>'
+        <td>${item.result === 'PASS' || item.result === '완료'
+          ? '<span class="badge-done">PASS</span>'
           : '<span class="badge-fail">FAIL</span>'}</td>
         <td style="color:#475569;font-size:0.72rem">${escHtml(item.timestamp)}</td>
         <td><img class="thumb" src="${escHtml(item.url)}" alt="${escHtml(item.item)}" loading="lazy" /></td>`;

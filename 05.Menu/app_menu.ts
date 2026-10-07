@@ -77,7 +77,14 @@ const SECTION_ANCHOR: Record<string, string> = {
   '카드 해지': '내 카드 정보',
   '카드 비밀번호 등록·변경': '내 카드 정보',
 
-  // 금융 탭 - LOCA MONEY (첫 번째 섹션, 앵커 불필요)
+  // 금융 탭 - LOCA MONEY (카드 탭 이후 첫 섹션 → 카드 영역 건너뛰기용 앵커 필요)
+  '금융 한눈에 보기': '금융 LOCA MONEY',
+  '장기카드대출':     '금융 LOCA MONEY',
+  '단기카드대출':     '금융 LOCA MONEY',
+  '대환대출':         '금융 LOCA MONEY',
+  '신용대출 내역조회': '금융 LOCA MONEY',
+  '리스케줄(기간변경)': '금융 LOCA MONEY',
+
   // 금융 탭 - 자동차 금융
   '오토할부': '자동차 금융',
   '롯데렌터카 신차장기렌터카': '자동차 금융',
@@ -91,7 +98,9 @@ const SECTION_ANCHOR: Record<string, string> = {
   '즉시/직장인/사업자대출 내역조회': '비회원 신용대출',
   '임대주택전세대출': '일반대출',
 
-  // 혜택 탭 - 로카 투어 (첫 번째 섹션, 앵커 불필요)
+  // 혜택 탭 - 로카 투어 (금융 탭 이후 첫 섹션 → 앵커 필요)
+  '로카숲투어': '로카 투어',
+
   // 혜택 탭 - 로카 혜택
   '혜택플러스':                      '로카 혜택',
   '혜택리포트':                      '로카 혜택',
@@ -120,35 +129,42 @@ const SECTION_ANCHOR: Record<string, string> = {
   '호텔':   '디지로카 트래블',
   '렌터카': '디지로카 트래블',
 
-  // 사회공헌 탭 - 생활편의 서비스 (첫 번째 섹션, 앵커 불필요)
   // 사회공헌 탭 - 사회공헌
   '포인트 기부': '사회공헌',
   '띵크어스':    '사회공헌',
 
-  // 내 가게 탭 - 내 가게(Selly) (유일 섹션, 앵커 불필요)
+  // 내 가게 탭 - 내 가게(Selly)
+  '내 가게 Selly 홈': '내 가게(Selly)',
 };
 
-// 섹션 도달에 필요한 큰 스크롤 횟수 (75% 스와이프 단위, 각 탭 최상단 기준)
+// 섹션 도달에 필요한 큰 스크롤 횟수 (메뉴 최상단 기준 절대값, 90% 스와이프)
+// 전체메뉴 = 카드→금융→혜택→사회공헌→내가게 하나의 연속 스크롤
 const SECTION_PRESCROLL: Record<string, number> = {
-  // 카드 탭
+  // 카드 탭 (최상단 바로 아래부터 시작)
   '이용금액 결제': 1,
   '카드 신청':     2,
   '카드분실':      3,
   '내 카드 정보':  4,
 
-  // 금융 탭
-  '자동차 금융':        1,
-  '비회원 신용대출':    2,
-  '일반대출':           2,
+  // 금융 탭 (카드 탭 전체 통과 후: ~5회)
+  '금융 LOCA MONEY':    5,
+  '자동차 금융':        6,
+  '비회원 신용대출':    7,
+  '일반대출':           7,
 
-  // 혜택 탭
-  '로카 혜택':          1,
-  '정부지원 혜택':      2,
-  '디지로카 트래블':    3,
+  // 혜택 탭 (카드+금융 통과 후: ~8회)
+  '로카 투어':          8,
+  '로카 혜택':          9,
+  '정부지원 혜택':      10,
+  '디지로카 트래블':    11,
 
-  // 사회공헌 탭
-  '사회공헌':           1,
+  // 사회공헌 탭 (카드+금융+혜택 통과 후: ~12회)
+  '사회공헌':           12,
+
+  // 내 가게 탭 (전체 통과 후: ~13회)
+  '내 가게(Selly)':     13,
 };
+
 
 // ─────────────────────────────────────────────
 // 스크롤 헬퍼
@@ -171,13 +187,13 @@ async function swipeDown(driver: any) {
 async function swipeDownLarge(driver: any) {
   await driver.execute('mobile: scrollGesture', {
     left: 0, top: 300, width: 1080, height: 1600,
-    direction: 'down', percent: 0.75,
+    direction: 'down', percent: 0.65,
   });
 }
 
 export async function scrollToMenuTop(driver: any) {
-  for (let i = 0; i < 8; i++) await swipeUp(driver);
-  await driver.pause(1000);
+  for (let i = 0; i < 5; i++) await swipeUp(driver);
+  await driver.pause(500);
 }
 
 // ─────────────────────────────────────────────
@@ -210,7 +226,7 @@ async function jumpToSection(driver: any, section: string): Promise<void> {
   console.log(`  [섹션] "${section}" 로 이동 (큰 스크롤 ${preScrolls}회)`);
   for (let i = 0; i < preScrolls; i++) {
     await swipeDownLarge(driver);
-    await driver.pause(150);
+    await driver.pause(100);
   }
 
   const sels = [
@@ -270,7 +286,7 @@ function kstTimestamp() {
 }
 
 export async function captureScreen(driver: any, label: string) {
-  await driver.pause(4000);
+  await driver.pause(3000);
   const ts = kstTimestamp();
   const safeLabel = label.replace(/[\s/·()·\[\]]/g, '_');
   const logs = flushLogs();
@@ -284,6 +300,16 @@ export async function captureScreen(driver: any, label: string) {
 // ─────────────────────────────────────────────
 // 전체 플로우: 탭 전환 → 항목 탐색 → 진입 → 스샷 → 복귀
 // ─────────────────────────────────────────────
+
+// 단독 파일용: 전체메뉴 → 항목 클릭 → 3초 대기 → 함수 종료 (항목 화면 유지)
+// 스크린샷은 afterEach의 captureSuccess 한 번만 촬영 → reporter/Menu_XX/screenshots/
+// 앱 종료는 after hook의 deleteSession 이 담당
+export async function tapMenuItemOnce(driver: any, _tab: string, item: string): Promise<void> {
+  const el = await findNative(driver, item);
+  if (!el) throw new Error(`"${item}" 를 찾을 수 없음`);
+  await el.click();
+  await driver.pause(3000);
+}
 
 export async function navigateAndCapture(
   driver: any,
