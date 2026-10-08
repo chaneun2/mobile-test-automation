@@ -2,46 +2,106 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { useDriver } from '../base.js';
 import { getUserInfo } from '../user-input.js';
-import { enterCardPw } from '../00.Common/common.js';
+import { doMoAuthSend, enterCardPw, enterSimplePin } from '../00.Common/common.js';
 
-const { cardno, expiry, cvc, cardpw } = await getUserInfo();
+const { name: userName, birth: userBirth, sex, mobile, cardpw, pw: simplePin } = await getUserInfo();
 
-describe('카드번호 입력 화면 > 카드 정보 입력 > 휴대폰 인증 화면 노출 점검', () => {
-  // Log_16 종료 상태(카드번호 입력 화면)에서 앱 재시작 없이 이어서 진행
+describe('앱 초기화 > 정상 등록 > 간편번호 입력 완료 > 생체인증 팝업 노출 점검', () => {
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_17', { noReset: true });
 
-  test('Log_17-1. 카드번호/유효기간/CVC/카드비밀번호 입력 > 휴대폰 인증 화면 노출', async (t) => {
-    let phoneAuthShown = false;
+  test('Log_17-1. 앱 초기화 후 재실행 > 이름/주민번호/통신사 > MO 인증 > 카드PW > 간편번호 2회 > 생체인증 팝업 노출', async (t) => {
+    let biometricShown = false;
     try {
-      // 카드번호 입력
-      const cardnoField = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/tv_card_auth_full_card_number")');
-      await cardnoField.waitForDisplayed({ timeout: 10000 });
-      await cardnoField.click();
-      await ctx.driver.pause(500);
-      await enterCardPw(ctx.driver, cardno);
-      // 카드번호 입력 완료 후 유효기간 필드 자동 포커스 대기 (클릭 시 키패드 사라짐)
-      await ctx.driver.pause(1000);
+      // 앱 완전 초기화
+      await ctx.driver.terminateApp('com.lcacApp');
+      await ctx.driver.execute('mobile: clearApp', { appId: 'com.lcacApp' });
+      await ctx.driver.activateApp('com.lcacApp');
+      await ctx.driver.pause(2000);
 
-      // 유효기간 입력 (자동 포커스 이동 상태에서 바로 입력)
-      await enterCardPw(ctx.driver, expiry);
+      // 동의 팝업 처리
+      const agreePopup = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/layoutContent")');
+      if (await agreePopup.isExisting() && await agreePopup.isDisplayed()) {
+        const agreeBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
+        if (await agreeBtn.isExisting()) await agreeBtn.click();
+        await ctx.driver.pause(500);
+      }
 
-      // CVC 입력 (유효기간 입력 완료 후 자동 포커스 이동)
-      await ctx.driver.pause(1000);
-      await enterCardPw(ctx.driver, cvc);
+      // 알림 허용 팝업
+      const notiPopup = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/content_container")');
+      if (await notiPopup.isExisting() && await notiPopup.isDisplayed()) {
+        const allowBtn = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/permission_allow_button")');
+        if (await allowBtn.isExisting()) await allowBtn.click();
+        await ctx.driver.pause(500);
+      }
 
-      // 카드 비밀번호 입력 (CVC 입력 완료 후 자동 포커스 이동)
-      await ctx.driver.pause(1000);
+      // 권한 허용 확인 버튼
+      const permissionView = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(1)');
+      if (await permissionView.isExisting() && await permissionView.isDisplayed()) {
+        await permissionView.click();
+        await ctx.driver.pause(500);
+      }
+
+      // 전화 권한 허용 팝업
+      const phonePopup = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/content_container")');
+      if (await phonePopup.isExisting() && await phonePopup.isDisplayed()) {
+        const allowPhoneBtn = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/permission_allow_button")');
+        if (await allowPhoneBtn.isExisting()) await allowPhoneBtn.click();
+        await ctx.driver.pause(500);
+      }
+
+      // 이름 입력
+      const nameInput = ctx.driver.$('id=com.lcacApp:id/editTextName');
+      await nameInput.waitForDisplayed({ timeout: 10000 });
+      await nameInput.click();
+      await nameInput.setValue(userName);
+      const kbConfirmBtn = ctx.driver.$('android=new UiSelector().text("확인")');
+      if (await kbConfirmBtn.isExisting()) await kbConfirmBtn.click();
+
+      // 생년월일 + 성별 입력
+      const birthInput = ctx.driver.$('id=com.lcacApp:id/editTextBirth');
+      await birthInput.waitForDisplayed({ timeout: 5000 });
+      await birthInput.click();
+      await birthInput.setValue(userBirth);
+      await ctx.driver.pressKeyCode(sex === '1' ? 8 : 9);
+
+      // 통신사 선택
+      const carrierOption = ctx.driver.$(`android=new UiSelector().text("${mobile}")`);
+      await carrierOption.waitForDisplayed({ timeout: 10000 });
+      await carrierOption.click();
+
+      // 인증요청
+      const requestAuthBtn = ctx.driver.$('id=com.lcacApp:id/buttonRequestAuth');
+      await requestAuthBtn.waitForDisplayed({ timeout: 10000 });
+      await requestAuthBtn.click();
+
+      // 휴대폰 인증 동의
+      const termsBtn = ctx.driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth');
+      await termsBtn.waitForDisplayed({ timeout: 10000 });
+      await termsBtn.click();
+
+      // 인증 안내 확인
+      const confirmBtn = ctx.driver.$('id=com.lcacApp:id/buttonBottomSheet');
+      await confirmBtn.waitForDisplayed({ timeout: 10000 });
+      await confirmBtn.click();
+
+      // MO 문자 전송 후 로카앱 복귀
+      await doMoAuthSend(ctx.driver);
+
+      // 카드 비밀번호 입력
       await enterCardPw(ctx.driver, cardpw);
 
-      // 휴대폰 인증 화면 노출 확인
-      const phoneAuthTitle = ctx.driver.$('//android.widget.TextView[contains(@text,"휴대폰 인증")]');
-      await phoneAuthTitle.waitForDisplayed({ timeout: 10000 });
-      phoneAuthShown = await phoneAuthTitle.isDisplayed();
+      // 간편번호 2회 입력
+      await enterSimplePin(ctx.driver, simplePin);
+
+      // 생체인증 등록 팝업 노출 확인
+      const biometricDialog = ctx.driver.$('android=new UiSelector().resourceId("com.samsung.android.biometrics.app.setting:id/id_prompt_dialog")');
+      await biometricDialog.waitForDisplayed({ timeout: 15000 });
+      biometricShown = await biometricDialog.isDisplayed();
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
-    assert.ok(phoneAuthShown, '카드 정보 입력 후 휴대폰 인증 화면이 노출되지 않음');
+    assert.ok(biometricShown, '간편번호 입력 완료 후 생체인증 등록 팝업이 노출되지 않음');
   });
 });

@@ -713,9 +713,15 @@
         loadReporter();
 
         if (scriptId === 'all:daily') {
-          appendLog('\n─── 전체 일일점검 합산 리포트 생성 중... ───\n', 'info');
+          // exit 99 = 누적 fail 5건 초과로 조기 중단
+          const aborted = msg.exitCode === 99;
+          const reportUrl = aborted ? '/api/combined-report' : '/api/combined-report?sendTeams=true';
+          const reportLabel = aborted
+            ? '─── [조기 중단] 실행된 케이스까지 리포트 생성 중 (Teams 전송 없음)... ───\n'
+            : '─── 전체 일일점검 합산 리포트 생성 중... ───\n';
+          appendLog('\n' + reportLabel, aborted ? 'warn' : 'info');
           try {
-            const r = await fetch('/api/combined-report?sendTeams=true', { method: 'POST' });
+            const r = await fetch(reportUrl, { method: 'POST' });
             const d = await r.json();
             if (d.ok) appendLog(`─── 리포트 저장됨 (로그인 PASS ${d.loginPass}/FAIL ${d.loginFail} | 메뉴 PASS ${d.menuPass}/FAIL ${d.menuFail} | 총 ${d.total}건): ${d.path} ───\n`, 'ok');
             else       appendLog(`─── 리포트 생성 실패: ${d.error} ───\n`, 'err');
@@ -724,7 +730,7 @@
           }
         }
 
-        if (scriptId === 'log:test') {
+        if (scriptId === 'log:test' || scriptId === 'log:15-23') {
           appendLog('\n─── 테스트 리포트 생성 중 (Teams 전송 없음)... ───\n', 'info');
           try {
             const r = await fetch('/api/combined-report', { method: 'POST' });

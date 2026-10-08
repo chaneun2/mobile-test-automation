@@ -2,9 +2,9 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { useDriver } from '../base.js';
 import { getUserInfo } from '../user-input.js';
-import { enterCardPw, enterSimplePin } from '../00.Common/common.js';
+import { enterSimplePin } from '../00.Common/common.js';
 
-const { name: userName, birth: userBirth, sex, mobile, pw: simplePin } = await getUserInfo();
+const { name: userName, birth: userBirth, sex, mobile, pw2: simplePin2 } = await getUserInfo();
 
 describe('간편번호 재설정 > 본인인증 > 간편번호 재설정 완료 화면 노출 점검', () => {
   // Log_22 종료 상태(간편번호 설정 화면)에서 앱 재시작 없이 이어서 진행
@@ -25,12 +25,12 @@ describe('간편번호 재설정 > 본인인증 > 간편번호 재설정 완료 
       await birthInput.click();
       await birthInput.setValue(userBirth);
 
-      // 주민번호 뒷자리 성별 입력 (숫자 보안키패드)
+      // 주민번호 뒷자리 성별 입력 (일반 키패드 — pressKeyCode 사용)
       const sexLayout = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/ll_mobile_phone_auth_back_resident_registration_number")');
       await sexLayout.waitForDisplayed({ timeout: 5000 });
       await sexLayout.click();
       await ctx.driver.pause(500);
-      await enterCardPw(ctx.driver, sex);
+      await ctx.driver.pressKeyCode(parseInt(sex) + 7); // '1'→8, '2'→9 (Android KeyEvent.KEYCODE_1=8)
 
       // 통신사 선택
       const carrierOption = ctx.driver.$(`android=new UiSelector().text("${mobile}")`);
@@ -48,7 +48,7 @@ describe('간편번호 재설정 > 본인인증 > 간편번호 재설정 완료 
       await termsAuthBtn.click();
 
       // 간편번호 2회 입력 (재설정)
-      await enterSimplePin(ctx.driver, simplePin);
+      await enterSimplePin(ctx.driver, simplePin2);
 
       // 간편번호 설정되었습니다. 화면 노출 확인
       const completeMsg = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/tv_default_setting_complete_msg")');

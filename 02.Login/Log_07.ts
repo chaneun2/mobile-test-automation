@@ -5,7 +5,7 @@ import { getUserInfo } from '../user-input.js';
 const { pw: simplePin } = await getUserInfo();
 
 describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 ON 점검', () => {
-  // Log_06 종료 상태(자동로그인 OFF, 홈 화면)에서 앱 재시작 없이 이어서 진행
+  // Log_06 종료 상태(자동로그인 OFF, 홈 화면)에서 이어서 진행 (자동로그인 OFF이므로 앱 재시작 후 PIN 로그인 처리)
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_07', { noReset: true });
 
   test('Log_07-1. 앱 재실행 후 설정에서 자동로그인 ON 변경', async (t) => {
@@ -54,11 +54,13 @@ describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 ON 점검', () 
       await autoLoginCheckbox.waitForDisplayed({ timeout: 10000 });
       if ((await autoLoginCheckbox.getAttribute('checked')) === 'false') {
         await autoLoginCheckbox.click();
-        // 변경 시에만 확인 팝업 처리 (이미 ON이면 팝업 미노출)
-        const confirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
-        await confirmBtn.waitForDisplayed({ timeout: 10000 });
-        await confirmBtn.click();
         await ctx.driver.pause(1000);
+        // 자동로그인 ON 전환 시 확인 팝업 미노출 케이스 대응 (노출되면 클릭, 없으면 skip)
+        const confirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
+        if (await confirmBtn.isExisting() && await confirmBtn.isDisplayed()) {
+          await confirmBtn.click();
+          await ctx.driver.pause(1000);
+        }
       }
 
       // 최종 상태 확인: ON이면 PASS, OFF이면 FAIL

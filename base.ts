@@ -1,6 +1,6 @@
 import { createInterface } from 'readline';
 import { execSync } from 'child_process';
-import { ensureAppium } from './00.Common/common.js';
+import { ensureAppium, isKeypadActive } from './00.Common/common.js';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -67,10 +67,13 @@ export async function getDeviceId(): Promise<string> {
 
 export async function createDriver(): Promise<Browser> {
   const deviceId = await getDeviceId();
-  return remote({
+  const driver = await remote({
     hostname: 'localhost',
     port: 4723,
     logLevel: 'error',
+    // waitFor* 계열(waitForDisplayed 등)의 기본 타임아웃: 10s, 폴링 간격: 500ms
+    waitforTimeout: 10000,
+    waitforInterval: 500,
     capabilities: {
       platformName: 'Android',
       'appium:deviceName': deviceId,
@@ -80,6 +83,17 @@ export async function createDriver(): Promise<Browser> {
       'appium:newCommandTimeout': 600,
     },
   });
+
+  // 화면 전환·애니메이션 미완료 상태에서 클릭되는 문제 방지
+  // 키패드 연속 입력(enterCardPw, enterSimplePin 등) 중에는 pause 없이 바로 클릭
+  (driver as any).overwriteCommand('click', async function(this: any, origFn: any) {
+    if (!isKeypadActive()) {
+      await driver.pause(2000);
+    }
+    return origFn.call(this);
+  }, true);
+
+  return driver;
 }
 
 function kstTimestamp() {

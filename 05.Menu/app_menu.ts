@@ -143,8 +143,8 @@ const SECTION_PRESCROLL: Record<string, number> = {
   // 카드 탭 (최상단 바로 아래부터 시작)
   '이용금액 결제': 1,
   '카드 신청':     2,
-  '카드분실':      3,
-  '내 카드 정보':  4,
+  '카드분실':      2,
+  '내 카드 정보':  3,
 
   // 금융 탭 (카드 탭 전체 통과 후: ~5회)
   '금융 LOCA MONEY':    5,
@@ -248,11 +248,13 @@ async function jumpToSection(driver: any, section: string): Promise<void> {
 // 최상단 이동 → 섹션 점프 → 소단위 탐색
 // ─────────────────────────────────────────────
 
-async function findNative(driver: any, item: string, maxScroll = 15): Promise<any | null> {
+async function findNative(driver: any, item: string, maxScroll = 20): Promise<any | null> {
   const desc        = itemDesc(item);
   const anchor      = SECTION_ANCHOR[item];
   const exactSel    = `android=new UiSelector().description("${desc}")`;
   const containsSel = `android=new UiSelector().descriptionContains("${desc}")`;
+  const textSel     = `android=new UiSelector().text("${desc}")`;
+  const textContSel = `android=new UiSelector().textContains("${desc}")`;
 
   await scrollToMenuTop(driver);
 
@@ -263,12 +265,20 @@ async function findNative(driver: any, item: string, maxScroll = 15): Promise<an
   console.log(`  [native] 찾는 중: "${desc}"${anchor ? ` (${anchor})` : ''} (최대 ${maxScroll}회)`);
   for (let i = 0; i < maxScroll; i++) {
     if (await elementInViewport(driver, exactSel)) {
-      console.log(`  [native] ✓ 발견 exact (${i}회 스크롤)`);
+      console.log(`  [native] ✓ 발견 desc exact (${i}회 스크롤)`);
       return driver.$(exactSel);
     }
     if (await elementInViewport(driver, containsSel)) {
-      console.log(`  [native] ✓ 발견 contains (${i}회 스크롤)`);
+      console.log(`  [native] ✓ 발견 desc contains (${i}회 스크롤)`);
       return driver.$(containsSel);
+    }
+    if (await elementInViewport(driver, textSel)) {
+      console.log(`  [native] ✓ 발견 text exact (${i}회 스크롤)`);
+      return driver.$(textSel);
+    }
+    if (await elementInViewport(driver, textContSel)) {
+      console.log(`  [native] ✓ 발견 text contains (${i}회 스크롤)`);
+      return driver.$(textContSel);
     }
     await swipeDown(driver);
     await driver.pause(200);

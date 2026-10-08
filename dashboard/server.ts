@@ -32,6 +32,7 @@ const ROOT = join(__dirname, '..');
  *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   : Azure AD 앱 등록 정보
  *   TEAMS_TEAM_ID, TEAMS_CHANNEL_ID       : 대상 팀/채널 ID
  *   TEAMS_REFRESH_TOKEN                   : get-teams-token.ts 로 발급한 토큰
+ *   TEAMS_FAIL_THRESHOLD                  : all:daily 조기 중단 임계값 (기본 5)
  */
 
 /**
@@ -183,6 +184,7 @@ async function sendToTeams(
   console.log(`[Teams] 전송 완료: ${fileUrl}`);
 }
 
+
 const PORT = 3000;
 const app = express();
 app.use(express.json());
@@ -192,6 +194,10 @@ app.use(express.json());
 // (Log_11.ts → TC의 Log_11, Log_12, Log_13, Log_14), 새 스크립트를 추가할 땐
 // TC 문서에도 같은 번호로 행을 만들고, 여러 TC를 한 번에 검증하는 그룹 스크립트라면
 // 여기에 이어지는 번호들을 나열해주면 됨.
+// all:daily 각 테스트 후 누적 실패 수 조회 → 임계값 이상이면 프로세스 종료
+const _abortChk = `_R=$(curl -sf --max-time 5 -X POST http://localhost:3000/api/daily-fail-check 2>/dev/null); case "$_R" in *abort*true*) exit 99;; esac`;
+const _t = (file: string) => `node --import tsx/esm ${file}; ${_abortChk}`;
+
 const DAILY_LOGIN_TC_MAP: Record<string, string[]> = {
   'log:01': ['Log_01'],
   'log:02': ['Log_02'],
@@ -222,24 +228,27 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
 
   // ── 02.Login ──────────────────────────────────────────────────
   /**
-   * 테스트 실행용 — Log_01~18만 순차 실행 후 Excel 생성 (Teams 전송 없음)
+   * 테스트 실행용 — Log_01~23 순차 실행 후 Excel 생성 (Teams 전송 없음)
    * 완료 시 index.html에서 /api/combined-report 자동 호출 (Teams 전송 없음)
-   * reporter/Log_* 전체 삭제 후 실행 → 리포트에 실행한 케이스만 포함됨
+   * reporter/Log_01~23 전체 삭제 후 실행 → 리포트에 실행한 케이스만 포함됨
    */
   'log:15-23': {
-    name: '로그인_테스트(15~23)',
+    name: '로그인_테스트(1~23)',
     cmd: ['sh', '-c', [
-      `rm -rf reporter/Log_15 reporter/Log_16 reporter/Log_17 reporter/Log_18 reporter/Log_19 reporter/Log_20 reporter/Log_21 reporter/Log_22 reporter/Log_23`,
-      ...Array.from({ length: 9 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 15).padStart(2, '0')}.ts`),
+      `rm -rf ${Array.from({ length: 23 }, (_, i) => `reporter/Log_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
+      ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
     ].join(' ; ')],
   },
   'log:test': {
-    name: '로그인_테스트(01~23)',
+    name: '전체 테스트(로그인+메뉴) — 팀즈 전송 없음',
     cmd: ['sh', '-c', [
-      // 이전 실행 결과 전체 삭제 (Log_* 모두 제거 → 실행된 것만 리포트에 포함)
-      `rm -rf reporter/Log_*`,
+      // 이전 실행 결과 전체 삭제 (all:daily와 동일 범위)
+      `rm -rf reporter/Log_* reporter/menu reporter/Menu_00 ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
       // Log_01~23 순차 실행
       ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
+      // 전체메뉴 초기화(Menu_00) + 75개 순차 실행
+      `node --import tsx/esm 05.Menu/Menu_00.ts`,
+      ...Array.from({ length: 75 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`),
     ].join(' ; ')],
   },
   'log:daily': {
@@ -251,8 +260,9 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
    *
    * [실행 순서]
    *   1. reporter 폴더 초기화 (이전 실행 결과 누적 방지)
-   *   2. 로그인 TC 31개 순차 실행 (02.Login/Log_01.ts ~ Log_31.ts)
-   *   3. 전체메뉴 TC 75개 순차 실행 (05.Menu/Menu_01.ts ~ Menu_75.ts)
+   *   2. 로그인 TC 23개 순차 실행 (02.Login/Log_01.ts ~ Log_23.ts) — 각 테스트 후 누적 fail 체크
+   *   3. 전체메뉴 TC 76개 순차 실행 (05.Menu/Menu_00.ts ~ Menu_75.ts) — 각 테스트 후 누적 fail 체크
+   *   ※ 누적 fail 5건 이상 시 자동 중단 (exit 99), 이 경우 Teams 전송 없이 엑셀만 생성
    *
    * [완료 후 — index.html에서 자동 트리거]
    *   → /api/combined-report (POST) 호출
@@ -263,11 +273,11 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
     cmd: ['sh', '-c', [
       // reporter 폴더 초기화 (Log_*, Menu_00~75, 구형 menu 폴더 모두 삭제)
       `rm -rf reporter/Log_* reporter/menu reporter/Menu_00 ${Array.from({ length: 75 }, (_, i) => `reporter/Menu_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
-      // 로그인 23개 순차 실행
-      ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
+      // 로그인 23개 순차 실행 — 각 테스트 후 누적 실패 수 확인, 5건 이상이면 중단
+      ...Array.from({ length: 23 }, (_, i) => _t(`02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`)),
       // 전체메뉴 초기화(Menu_00) + 75개 순차 실행
-      `node --import tsx/esm 05.Menu/Menu_00.ts`,
-      ...Array.from({ length: 75 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`),
+      _t(`05.Menu/Menu_00.ts`),
+      ...Array.from({ length: 75 }, (_, i) => _t(`05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`)),
     ].join(' ; ')],
   },
   // 아래는 "로그인_일일점검" 큐 실행용 (hidden:true)
@@ -516,6 +526,24 @@ app.post('/api/run/:scriptId', (req, res) => {
 });
 
 
+
+// all:daily 실행 중 각 테스트 완료 후 호출 — 누적 실패 임계값 초과 시 중단 신호 반환
+app.post('/api/daily-fail-check', async (_req, res) => {
+  const threshold = parseInt(process.env.TEAMS_FAIL_THRESHOLD ?? '5', 10);
+  const suites = await readdir(REPORTER_DIR).catch(() => [] as string[]);
+  let failCount = 0;
+  for (const suite of suites) {
+    const files = await readdir(join(REPORTER_DIR, suite, 'failures')).catch(() => [] as string[]);
+    failCount += files.filter(f => f.endsWith('.png')).length;
+  }
+
+  if (failCount >= threshold) {
+    console.log(`[daily-fail-check] 누적 실패 ${failCount}건 — 자동화 중단`);
+    res.json({ abort: true, failCount });
+  } else {
+    res.json({ abort: false, failCount });
+  }
+});
 
 app.post('/api/stop/:runId', (req, res) => {
   const run = runs.get(req.params.runId);

@@ -90,12 +90,12 @@ export async function doMobilePhoneAuth(driver: Browser, info: {
   await nameInput.setValue(info.name);
 
   const juminFrontInput = driver.$('id=com.lcacApp:id/et_mobile_phone_auth_front_resident_registration_number');
-  await juminFrontInput.waitForDisplayed({ timeout: 5000 });
+  await juminFrontInput.waitForDisplayed({ timeout: 10000 });
   await juminFrontInput.click();
   await juminFrontInput.setValue(info.birth);
 
   const juminBackInput = driver.$('id=com.lcacApp:id/et_mobile_phone_auth_back_resident_registration_number');
-  await juminBackInput.waitForDisplayed({ timeout: 5000 });
+  await juminBackInput.waitForDisplayed({ timeout: 10000 });
   await juminBackInput.click();
   await juminBackInput.setValue(info.jumin);
 
@@ -107,7 +107,7 @@ export async function doMobilePhoneAuth(driver: Browser, info: {
   // 이 화면(재설정/재인증)에서는 휴대폰번호가 이미 등록된 번호로 고정 표시되어
   // 입력이 불가능한 상태라 별도 입력 없이 바로 인증요청으로 진행
   const requestAuthBtn = driver.$('id=com.lcacApp:id/bt_mobile_phone_auth_bottom_auth');
-  await requestAuthBtn.waitForDisplayed({ timeout: 5000 });
+  await requestAuthBtn.waitForDisplayed({ timeout: 10000 });
   await requestAuthBtn.click();
 
   const agreeBtn = driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth');
@@ -115,22 +115,40 @@ export async function doMobilePhoneAuth(driver: Browser, info: {
   await agreeBtn.click();
 }
 
+// 키패드 연속 입력 중에는 overwriteCommand의 2s pause를 건너뜀
+let _keypadActive = false;
+export function isKeypadActive(): boolean { return _keypadActive; }
+
 /** 카드 비밀번호 숫자 키패드 입력 */
 export async function enterCardPw(driver: Browser, cardpw: string): Promise<void> {
-  for (const digit of cardpw) {
-    const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
-    await key.waitForDisplayed({ timeout: 5000 });
-    await key.click();
+  _keypadActive = true;
+  try {
+    for (const digit of cardpw) {
+      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      await key.waitForDisplayed({ timeout: 10000 });
+      await key.click();
+    }
+  } finally {
+    _keypadActive = false;
   }
 }
 
 /** 간편번호 2회 입력 */
 export async function enterSimplePin(driver: Browser, pin: string): Promise<void> {
-  for (const digit of pin) {
-    await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`).click();
-  }
-  for (const digit of pin) {
-    await driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`).click();
+  _keypadActive = true;
+  try {
+    for (const digit of pin) {
+      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      await key.waitForDisplayed({ timeout: 10000 });
+      await key.click();
+    }
+    for (const digit of pin) {
+      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      await key.waitForDisplayed({ timeout: 10000 });
+      await key.click();
+    }
+  } finally {
+    _keypadActive = false;
   }
 }
 
@@ -153,56 +171,60 @@ const SECURE_KEYPAD_SPECIAL_CHAR_MAP: Record<string, string> = {
  */
 async function tapByContentDesc(driver: Browser, desc: string): Promise<void> {
   const key = driver.$(`//*[@content-desc="${desc}"]`);
-  await key.waitForDisplayed({ timeout: 5000 });
+  await key.waitForDisplayed({ timeout: 10000 });
   await key.click();
 }
 
 async function tapByContentDescStartsWith(driver: Browser, prefix: string): Promise<void> {
   const key = driver.$(`//*[starts-with(@content-desc,"${prefix}")]`);
-  await key.waitForDisplayed({ timeout: 5000 });
+  await key.waitForDisplayed({ timeout: 10000 });
   await key.click();
 }
 
 export async function enterSecureKeypadText(driver: Browser, text: string): Promise<void> {
-  let mode: 'lower' | 'upper' | 'special' = 'lower';
+  _keypadActive = true;
+  try {
+    let mode: 'lower' | 'upper' | 'special' = 'lower';
 
-  for (const ch of text) {
-    if (/[0-9]/.test(ch)) {
-      if (mode === 'special') {
-        await tapByContentDesc(driver, '영문자변경');
-        mode = 'lower';
+    for (const ch of text) {
+      if (/[0-9]/.test(ch)) {
+        if (mode === 'special') {
+          await tapByContentDesc(driver, '영문자변경');
+          mode = 'lower';
+        }
+        await tapByContentDesc(driver, ch);
+      } else if (/[a-z]/.test(ch)) {
+        if (mode === 'special') {
+          await tapByContentDesc(driver, '영문자변경');
+          mode = 'lower';
+        } else if (mode === 'upper') {
+          await tapByContentDesc(driver, '소문자 키보드 변경');
+          mode = 'lower';
+        }
+        await tapByContentDescStartsWith(driver, `${ch} `);
+      } else if (/[A-Z]/.test(ch)) {
+        if (mode === 'special') {
+          await tapByContentDesc(driver, '영문자변경');
+          mode = 'lower';
+        }
+        if (mode !== 'upper') {
+          await tapByContentDesc(driver, '대문자 키보드 변경');
+          mode = 'upper';
+        }
+        await tapByContentDescStartsWith(driver, `대문자 ${ch} `);
+      } else {
+        const label = SECURE_KEYPAD_SPECIAL_CHAR_MAP[ch];
+        if (!label) throw new Error(`보안키패드에서 처리할 수 없는 문자: "${ch}"`);
+        if (mode !== 'special') {
+          await tapByContentDesc(driver, '특수문자변경');
+          mode = 'special';
+        }
+        await tapByContentDesc(driver, label);
       }
-      await tapByContentDesc(driver, ch);
-    } else if (/[a-z]/.test(ch)) {
-      if (mode === 'special') {
-        await tapByContentDesc(driver, '영문자변경');
-        mode = 'lower';
-      } else if (mode === 'upper') {
-        await tapByContentDesc(driver, '소문자 키보드 변경');
-        mode = 'lower';
-      }
-      await tapByContentDescStartsWith(driver, `${ch} `);
-    } else if (/[A-Z]/.test(ch)) {
-      if (mode === 'special') {
-        await tapByContentDesc(driver, '영문자변경');
-        mode = 'lower';
-      }
-      if (mode !== 'upper') {
-        await tapByContentDesc(driver, '대문자 키보드 변경');
-        mode = 'upper';
-      }
-      await tapByContentDescStartsWith(driver, `대문자 ${ch} `);
-    } else {
-      const label = SECURE_KEYPAD_SPECIAL_CHAR_MAP[ch];
-      if (!label) throw new Error(`보안키패드에서 처리할 수 없는 문자: "${ch}"`);
-      if (mode !== 'special') {
-        await tapByContentDesc(driver, '특수문자변경');
-        mode = 'special';
-      }
-      await tapByContentDesc(driver, label);
     }
+  } finally {
+    _keypadActive = false;
   }
-
   await tapByContentDesc(driver, '입력완료');
 }
 
@@ -221,7 +243,7 @@ export async function tapMainMenu(driver: Browser): Promise<void> {
 export async function skipBiometricPopup(driver: Browser): Promise<void> {
   try {
     const skipBtn = driver.$('id=com.samsung.android.biometrics.app.setting:id/button_negative');
-    await skipBtn.waitForDisplayed({ timeout: 5000 });
+    await skipBtn.waitForDisplayed({ timeout: 10000 });
     await skipBtn.click();
   } catch {}
 }
