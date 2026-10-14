@@ -207,14 +207,16 @@ const DAILY_LOGIN_TC_MAP: Record<string, string[]> = {
   'log:16': ['Log_16', 'Log_17'],
   'log:20': ['Log_20'],
   'log:21': ['Log_21'],
+  'log:22': ['Log_22'],
+  'log:23': ['Log_23'],
 };
 
 const TC_TEMPLATE_PATH = join(homedir(), 'Documents', 'health_check_Report', '_template', '일일점검_TC_template.xlsx');
 
-// TC 문서의 로그인 파트 전체 범위(Log_01~Log_21). "로그인_일일점검" 큐가 커버하지
+// TC 문서의 로그인 파트 전체 범위(Log_01~Log_23). "로그인_일일점검" 큐가 커버하지
 // 못하는 번호(Log_06~09, Log_15, Log_18, Log_19 등)는 이번 실행에서 아예 돌지
 // 않은 것이므로 ABORTED로 표시한다.
-const ALL_LOGIN_TC_IDS = Array.from({ length: 21 }, (_, i) => `Log_${String(i + 1).padStart(2, '0')}`);
+const ALL_LOGIN_TC_IDS = Array.from({ length: 23 }, (_, i) => `Log_${String(i + 1).padStart(2, '0')}`);
 
 const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }> = {
   'test:credit-card': { hidden: true, name: '신용카드 신청', cmd: ['node', '--import', 'tsx/esm', 'credit-card/credit_card_test.ts'] },
@@ -253,7 +255,7 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
   },
   'log:daily': {
     name: '로그인_일일점검',
-    cmd: ['sh', '-c', Array.from({ length: 31 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`).join(' ; ')],
+    cmd: ['sh', '-c', Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`).join(' ; ')],
   },
   /**
    * 일일점검 전체 실행 + Teams 자동 리포팅
@@ -447,7 +449,7 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
   'menu:57': { hidden: true, name: 'Menu_57. 포인트 조회 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_57.ts'] },
   'menu:58': { hidden: true, name: 'Menu_58. 내 주변 혜택 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_58.ts'] },
   'menu:59': { hidden: true, name: 'Menu_59. 진행중 이벤트 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_59.ts'] },
-  'menu:60': { hidden: true, name: 'Menu_60. 띵 콘텐츠 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_60.ts'] },
+  'menu:60': { hidden: true, name: 'Menu_60. 발견 콘텐츠 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_60.ts'] },
   'menu:61': { hidden: true, name: 'Menu_61. 로카파트너스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_61.ts'] },
   'menu:62': { hidden: true, name: 'Menu_62. LGU+ 5G 무제한 요금제 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_62.ts'] },
   'menu:63': { hidden: true, name: 'Menu_63. 롯데멤버스 카드 L.POINT 미리적립 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_63.ts'] },
@@ -1085,8 +1087,6 @@ app.post('/api/combined-report', async (req, res) => {
   const failedNames = allItems.filter(x => x.result === 'FAIL').map(x => `[${x.section}] ${x.name}`);
   const summary = [
     `[Automated Mobile App Test] 자동화 일일점검 결과 (${ts})`,
-    `로그인: PASS ${loginPass} / FAIL ${loginFail} / 전체 ${loginItems.length}건`,
-    `전체메뉴: PASS ${menuPass} / FAIL ${menuFail} / 전체 ${menuItems.length}건`,
     failedNames.length > 0 ? `⚠️ 실패 항목:\n${failedNames.join('\n')}` : '',
   ].filter(Boolean).join('\n');
 

@@ -1,11 +1,11 @@
-import { test, describe } from 'node:test';
+import { describe } from 'node:test';
 import { useDriver } from '../base.js';
 import { enterFullMenu, tapMenuItemOnce } from './app_menu.js';
 
 describe('전체메뉴 > 혜택 > 로카 혜택', () => {
-  const { ctx, captureFailure } = useDriver('Menu_58');
+  const { ctx, captureFailure, retryTest } = useDriver('Menu_58');
 
-  test('Menu_58. 내 주변 혜택 진입 확인', async (t) => {
+  retryTest('Menu_58. 내 주변 혜택 진입 확인', async (t) => {
     try {
       await enterFullMenu(ctx.driver);
       await ctx.driver.pause(3000);

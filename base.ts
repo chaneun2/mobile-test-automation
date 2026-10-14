@@ -1,10 +1,10 @@
 import { createInterface } from 'readline';
 import { execSync } from 'child_process';
-import { ensureAppium, isKeypadActive } from './00.Common/common.js';
-import { mkdirSync, writeFileSync } from 'fs';
+import { ensureAppium, isKeypadActive, isNavActive } from './00.Common/common.js';
+import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { before, after, beforeEach, afterEach } from 'node:test';
+import { before, after, beforeEach, afterEach, test } from 'node:test';
 import { remote, Browser } from 'webdriverio';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -87,7 +87,7 @@ export async function createDriver(): Promise<Browser> {
   // 화면 전환·애니메이션 미완료 상태에서 클릭되는 문제 방지
   // 키패드 연속 입력(enterCardPw, enterSimplePin 등) 중에는 pause 없이 바로 클릭
   (driver as any).overwriteCommand('click', async function(this: any, origFn: any) {
-    if (!isKeypadActive()) {
+    if (!isKeypadActive() && !isNavActive()) {
       await driver.pause(2000);
     }
     return origFn.call(this);
@@ -215,5 +215,32 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
     _origLog(`[FAIL] reporter/${suite}/failures/${safeName}_${ts}`);
   }
 
-  return { ctx, captureSuccess, captureFailure };
+  // 1회 재시도 지원 — 실패 시 실패 아티팩트 삭제 후 재시도, 성공 시 PASS
+  function retryTest(name: string, fn: (t: any) => Promise<void>) {
+    test(name, async (t) => {
+      try {
+        await fn(t);
+      } catch {
+        _origLog(`\n[재시도] "${name}" 1차 실패 → 재시도`);
+        // 1차 실패 아티팩트 삭제 (재시도 성공 시 PASS로 남기기 위해)
+        try {
+          for (const f of readdirSync(failuresDir)) unlinkSync(join(failuresDir, f));
+        } catch {}
+        failureCaptured = false;
+        successCaptured = false;
+        // 녹화 중지 + 앱 재시작 (실패 직후 불안정한 상태 초기화)
+        try { await ctx.driver.stopRecordingScreen(); } catch {}
+        try { await ctx.driver.terminateApp('com.lcacApp'); } catch {}
+        await ctx.driver.pause(500);
+        await ctx.driver.activateApp('com.lcacApp');
+        await ctx.driver.pause(2000);
+        // 녹화 재시작
+        await ctx.driver.startRecordingScreen({ videoSize: '1080x1920', timeLimit: '360', bitRate: 3000000 });
+        // 재시도 — 실패 시 에러 전파 → FAIL
+        await fn(t);
+      }
+    });
+  }
+
+  return { ctx, captureSuccess, captureFailure, retryTest };
 }

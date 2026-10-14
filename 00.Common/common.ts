@@ -115,9 +115,13 @@ export async function doMobilePhoneAuth(driver: Browser, info: {
   await agreeBtn.click();
 }
 
-// 키패드 연속 입력 중에는 overwriteCommand의 2s pause를 건너뜀
+// 키패드 연속 입력 또는 메뉴 네비게이션 중에는 overwriteCommand의 2s pause를 건너뜀
 let _keypadActive = false;
 export function isKeypadActive(): boolean { return _keypadActive; }
+
+let _navActive = false;
+export function setNavActive(active: boolean): void { _navActive = active; }
+export function isNavActive(): boolean { return _navActive; }
 
 /** 카드 비밀번호 숫자 키패드 입력 */
 export async function enterCardPw(driver: Browser, cardpw: string): Promise<void> {

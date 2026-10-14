@@ -2,6 +2,7 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { flushLogs } from '../base.js';
+import { setNavActive } from '../00.Common/common.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCREENSHOTS_DIR = join(__dirname, '..', 'reporter', 'menu', 'screenshots');
@@ -16,11 +17,18 @@ export async function enterFullMenu(driver: any) {
   const menuBtn = await driver.$(
     '//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]'
   );
-  await menuBtn.waitForDisplayed({ timeout: 5000 });
-  await menuBtn.click();
+  await menuBtn.waitForDisplayed({ timeout: 12000 }); // 앱 로딩 지연 대응 (5s→12s)
+  setNavActive(true);
+  try {
+    await menuBtn.click();
+  } finally {
+    setNavActive(false);
+  }
   const tabEl = await driver.$('android=new UiSelector().text("카드")');
-  await tabEl.waitForDisplayed({ timeout: 8000 });
-  await driver.pause(3000); // WebView accessibility tree 빌드 대기
+  await tabEl.waitForDisplayed({ timeout: 12000 }); // 전체메뉴 렌더링 지연 대응 (8s→12s)
+  // 탭 헤더가 아닌 실제 메뉴 항목이 accessibility tree에 등록될 때까지 대기
+  const firstItem = driver.$('android=new UiSelector().descriptionContains("카드매니저")');
+  await firstItem.waitForExist({ timeout: 10000 });
   console.log('[전체메뉴] ✓ 진입 완료');
 }
 
@@ -29,142 +37,30 @@ export async function enterFullMenu(driver: any) {
 // ─────────────────────────────────────────────
 
 const DESC_MAP: Record<string, string> = {
-  '카드매니저': '카드매니저, 카드 실적·혜택 ',
+  '카드매니저':              '카드매니저, 카드 실적·혜택 ',
+  '정기결제':                '정기결제, 생활요금·유료서비스(케어)·구독',
+  '플랜할인':                '플랜할인, LOCA·계열사·제휴사',
+  'Weekly 자동결제':         'Weekly 자동결제, 매주 화요일',
+  '분할납부':                '분할납부, 국내·해외 결제',
+  '일부결제금액이월약정(리볼빙)': '일부결제금액이월약정(리볼빙), 신청·해지',
+  '이용한도':                '이용한도, 상향·하향',
+  '상품권·기프트카드':       '상품권·기프트카드, 사용등록·내역조회',
+  '보유카드조회':            '보유카드조회, 일시정지·비밀번호 등록 및 변경',
+  '결제계좌 변경':           '결제계좌 변경, 계좌변경',
+  '알림 서비스':             '알림 서비스, 카드사용알림·크레딧케어/플러스',
+  '로카숲투어':              '로카숲투어, 숲길 따라 미션 즐기고 띵코인 받기',
+  '캘린더':                  '캘린더, 내 일정·금융 일정',
+  '포인트 조회':             '포인트 조회 , 조회·사용·전환',
+  '로카파트너스':            '로카파트너스, 내 카드값 해결 방법',
+  '항공':                    '항공, 최저가 보상제·가격 알림 서비스',
+  '호텔':                    '호텔, 최저가 보상제',
+  '띵크어스':                '띵크어스, 세상을 바꾸는 가치있는 생각',
+  '내 가게 Selly 홈':        '내 가게 Selly 홈, 개인사업자플랫폼',
 };
 
 function itemDesc(item: string): string {
   return DESC_MAP[item] ?? item;
 }
-
-// ─────────────────────────────────────────────
-// 섹션 앵커 매핑 (item → 섹션 헤더 텍스트)
-// 없으면 메뉴 최상단에서 바로 탐색
-// ─────────────────────────────────────────────
-
-const SECTION_ANCHOR: Record<string, string> = {
-  // 카드 탭 - 이용금액 결제
-  '즉시결제': '이용금액 결제',
-  'Weekly 자동결제': '이용금액 결제',
-  '분할납부': '이용금액 결제',
-  'LOCA 나누기': '이용금액 결제',
-  '일부결제금액이월약정(리볼빙)': '이용금액 결제',
-  '이용한도': '이용금액 결제',
-  '특별한도': '이용금액 결제',
-
-  // 카드 탭 - 카드 신청
-  '신용카드': '카드 신청',
-  '체크카드': '카드 신청',
-  '가족카드': '카드 신청',
-  '상품권·기프트카드': '카드 신청',
-  '티니카드(용돈카드)': '카드 신청',
-
-  // 카드 탭 - 카드분실
-  '분실신고': '카드분실',
-  '분실신고 해제': '카드분실',
-  '카드재발급': '카드분실',
-
-  // 카드 탭 - 내 카드 정보
-  '보유카드조회': '내 카드 정보',
-  '발급상황 조회': '내 카드 정보',
-  '카드 사용등록': '내 카드 정보',
-  '결제일 변경': '내 카드 정보',
-  '결제계좌 변경': '내 카드 정보',
-  '가상계좌 신청·조회': '내 카드 정보',
-  '명세서 수령방법': '내 카드 정보',
-  '알림 서비스': '내 카드 정보',
-  '알림 설정': '내 카드 정보',
-  '해외 이용': '내 카드 정보',
-  '카드 해지': '내 카드 정보',
-  '카드 비밀번호 등록·변경': '내 카드 정보',
-
-  // 금융 탭 - LOCA MONEY (카드 탭 이후 첫 섹션 → 카드 영역 건너뛰기용 앵커 필요)
-  '금융 한눈에 보기': '금융 LOCA MONEY',
-  '장기카드대출':     '금융 LOCA MONEY',
-  '단기카드대출':     '금융 LOCA MONEY',
-  '대환대출':         '금융 LOCA MONEY',
-  '신용대출 내역조회': '금융 LOCA MONEY',
-  '리스케줄(기간변경)': '금융 LOCA MONEY',
-
-  // 금융 탭 - 자동차 금융
-  '오토할부': '자동차 금융',
-  '롯데렌터카 신차장기렌터카': '자동차 금융',
-  '신차일시불': '자동차 금융',
-  '신차카드할부': '자동차 금융',
-  '환승오토 할부유예': '자동차 금융',
-  '중고차일시불': '자동차 금융',
-  '중고차카드할부': '자동차 금융',
-
-  // 금융 탭 - 비회원 신용대출 / 일반대출
-  '즉시/직장인/사업자대출 내역조회': '비회원 신용대출',
-  '임대주택전세대출': '일반대출',
-
-  // 혜택 탭 - 로카 투어 (금융 탭 이후 첫 섹션 → 앵커 필요)
-  '로카숲투어': '로카 투어',
-
-  // 혜택 탭 - 로카 혜택
-  '혜택플러스':                      '로카 혜택',
-  '혜택리포트':                      '로카 혜택',
-  '캘린더':                          '로카 혜택',
-  '로카쓰고 돌려받기':               '로카 혜택',
-  '머니모아':                        '로카 혜택',
-  'TOUCH':                           '로카 혜택',
-  '포인트 조회':                     '로카 혜택',
-  '내 주변 혜택':                    '로카 혜택',
-  '진행중 이벤트':                   '로카 혜택',
-  '띵 콘텐츠':                      '로카 혜택',
-  '로카파트너스':                    '로카 혜택',
-  'LGU+ 5G 무제한 요금제':           '로카 혜택',
-  '롯데멤버스 카드 L.POINT 미리적립': '로카 혜택',
-  '티빙 이용권':                     '로카 혜택',
-
-  // 혜택 탭 - 정부지원 혜택
-  '고유가 피해지원금':        '정부지원 혜택',
-  '국가바우처':               '정부지원 혜택',
-  '교육급여바우처':           '정부지원 혜택',
-  '경차유류세환급':           '정부지원 혜택',
-  '소상공인 경영안정 바우처': '정부지원 혜택',
-
-  // 혜택 탭 - 디지로카 트래블
-  '항공':   '디지로카 트래블',
-  '호텔':   '디지로카 트래블',
-  '렌터카': '디지로카 트래블',
-
-  // 사회공헌 탭 - 사회공헌
-  '포인트 기부': '사회공헌',
-  '띵크어스':    '사회공헌',
-
-  // 내 가게 탭 - 내 가게(Selly)
-  '내 가게 Selly 홈': '내 가게(Selly)',
-};
-
-// 섹션 도달에 필요한 큰 스크롤 횟수 (메뉴 최상단 기준 절대값, 90% 스와이프)
-// 전체메뉴 = 카드→금융→혜택→사회공헌→내가게 하나의 연속 스크롤
-const SECTION_PRESCROLL: Record<string, number> = {
-  // 카드 탭 (최상단 바로 아래부터 시작)
-  '이용금액 결제': 1,
-  '카드 신청':     2,
-  '카드분실':      2,
-  '내 카드 정보':  3,
-
-  // 금융 탭 (카드 탭 전체 통과 후: ~5회)
-  '금융 LOCA MONEY':    5,
-  '자동차 금융':        6,
-  '비회원 신용대출':    7,
-  '일반대출':           7,
-
-  // 혜택 탭 (카드+금융 통과 후: ~8회)
-  '로카 투어':          8,
-  '로카 혜택':          9,
-  '정부지원 혜택':      10,
-  '디지로카 트래블':    11,
-
-  // 사회공헌 탭 (카드+금융+혜택 통과 후: ~12회)
-  '사회공헌':           12,
-
-  // 내 가게 탭 (전체 통과 후: ~13회)
-  '내 가게(Selly)':     13,
-};
-
 
 // ─────────────────────────────────────────────
 // 스크롤 헬퍼
@@ -177,113 +73,84 @@ async function swipeUp(driver: any) {
   });
 }
 
-async function swipeDown(driver: any) {
-  await driver.execute('mobile: scrollGesture', {
-    left: 0, top: 500, width: 1080, height: 1600,
-    direction: 'down', percent: 0.35,
-  });
-}
-
-async function swipeDownLarge(driver: any) {
-  await driver.execute('mobile: scrollGesture', {
-    left: 0, top: 300, width: 1080, height: 1600,
-    direction: 'down', percent: 0.65,
-  });
-}
-
 export async function scrollToMenuTop(driver: any) {
   for (let i = 0; i < 5; i++) await swipeUp(driver);
-  await driver.pause(500);
-}
-
-// ─────────────────────────────────────────────
-// bounds 기반 뷰포트 확인
-// ─────────────────────────────────────────────
-
-async function elementInViewport(driver: any, sel: string): Promise<boolean> {
-  try {
-    const el = await driver.$(sel);
-    const bounds: string = await el.getAttribute('bounds');
-    if (!bounds) return false;
-    const m = bounds.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (!m) return false;
-    const top    = parseInt(m[2]);
-    const bottom = parseInt(m[4]);
-    return top >= 150 && bottom <= 2100 && bottom - top > 20;
-  } catch {
-    return false;
-  }
-}
-
-// ─────────────────────────────────────────────
-// 섹션 헤더로 이동 (큰 스와이프로 점프)
-// ─────────────────────────────────────────────
-
-async function jumpToSection(driver: any, section: string): Promise<void> {
-  const preScrolls = SECTION_PRESCROLL[section] ?? 0;
-  if (preScrolls === 0) return;
-
-  console.log(`  [섹션] "${section}" 로 이동 (큰 스크롤 ${preScrolls}회)`);
-  for (let i = 0; i < preScrolls; i++) {
-    await swipeDownLarge(driver);
-    await driver.pause(100);
-  }
-
-  const sels = [
-    `android=new UiSelector().text("${section}")`,
-    `android=new UiSelector().description("${section}")`,
-    `android=new UiSelector().descriptionContains("${section}")`,
-  ];
-  for (const sel of sels) {
-    if (await elementInViewport(driver, sel)) {
-      console.log(`  [섹션] ✓ "${section}" 헤더 확인`);
-      return;
-    }
-  }
-  console.log(`  [섹션] 헤더 미확인, 현재 위치에서 탐색 시작`);
+  await driver.pause(300);
 }
 
 // ─────────────────────────────────────────────
 // 항목 찾기
-// 최상단 이동 → 섹션 점프 → 소단위 탐색
 // ─────────────────────────────────────────────
 
-async function findNative(driver: any, item: string, maxScroll = 20): Promise<any | null> {
-  const desc        = itemDesc(item);
-  const anchor      = SECTION_ANCHOR[item];
-  const exactSel    = `android=new UiSelector().description("${desc}")`;
-  const containsSel = `android=new UiSelector().descriptionContains("${desc}")`;
-  const textSel     = `android=new UiSelector().text("${desc}")`;
-  const textContSel = `android=new UiSelector().textContains("${desc}")`;
+async function findNative(driver: any, item: string, maxScroll = 25): Promise<any | null> {
+  const desc = itemDesc(item);
+  console.log(`  [native] 찾는 중: "${desc}"`);
 
+  const scrollable = `new UiScrollable(new UiSelector().scrollable(true).instance(0)).setMaxSearchSwipes(${maxScroll}).setSwipeDeadZonePercentage(0.35)`;
+  const uiCandidates = [
+    `android=${scrollable}.scrollIntoView(new UiSelector().description("${desc}"))`,
+    `android=${scrollable}.scrollIntoView(new UiSelector().descriptionContains("${desc}"))`,
+    `android=${scrollable}.scrollIntoView(new UiSelector().text("${desc}"))`,
+    `android=${scrollable}.scrollIntoView(new UiSelector().textContains("${desc}"))`,
+  ];
+  const directSels = [
+    `android=new UiSelector().description("${desc}")`,
+    `android=new UiSelector().descriptionContains("${desc}")`,
+    `android=new UiSelector().text("${desc}")`,
+    `android=new UiSelector().textContains("${desc}")`,
+  ];
+
+  async function checkDirect(): Promise<any | null> {
+    for (const dSel of directSels) {
+      try {
+        const el = driver.$(dSel);
+        if (await el.isExisting()) return el;
+      } catch {}
+    }
+    return null;
+  }
+
+  // ① 맨 위로 → 아래로 스크롤하며 탐색 (UiScrollable)
   await scrollToMenuTop(driver);
-
-  if (anchor) {
-    await jumpToSection(driver, anchor);
+  for (const sel of uiCandidates) {
+    try {
+      if (await driver.$(sel).isExisting()) {
+        const el = await checkDirect();
+        if (el) { console.log(`  [native] ✓ 발견 (아래 방향): "${desc}"`); return el; }
+        console.log(`  [native] UiScrollable isExisting=true 이나 직접 셀렉터 실패 → 다음 시도`);
+      }
+    } catch {}
   }
 
-  console.log(`  [native] 찾는 중: "${desc}"${anchor ? ` (${anchor})` : ''} (최대 ${maxScroll}회)`);
-  for (let i = 0; i < maxScroll; i++) {
-    if (await elementInViewport(driver, exactSel)) {
-      console.log(`  [native] ✓ 발견 desc exact (${i}회 스크롤)`);
-      return driver.$(exactSel);
-    }
-    if (await elementInViewport(driver, containsSel)) {
-      console.log(`  [native] ✓ 발견 desc contains (${i}회 스크롤)`);
-      return driver.$(containsSel);
-    }
-    if (await elementInViewport(driver, textSel)) {
-      console.log(`  [native] ✓ 발견 text exact (${i}회 스크롤)`);
-      return driver.$(textSel);
-    }
-    if (await elementInViewport(driver, textContSel)) {
-      console.log(`  [native] ✓ 발견 text contains (${i}회 스크롤)`);
-      return driver.$(textContSel);
-    }
-    await swipeDown(driver);
-    await driver.pause(200);
-  }
+  // ② 못 찾으면 맨 위로 돌아가 다시 확인 (스크롤 과정에서 놓친 경우)
+  console.log(`  [native] 아래 스크롤에서 미발견 → 맨 위로 돌아가 재확인`);
+  await scrollToMenuTop(driver);
+  await driver.pause(500);
+  const el = await checkDirect();
+  if (el) { console.log(`  [native] ✓ 발견 (최상단): "${desc}"`); return el; }
+
+  // ③ 여기까지 오면 실패 → null → throw → retryTest가 앱 재시작 후 재시도
+  console.log(`  [native] 찾지 못함 → FAIL`);
   return null;
+}
+
+// ─────────────────────────────────────────────
+// 메뉴 진입 후 로딩 완료 대기
+// ─────────────────────────────────────────────
+
+async function waitForLoad(driver: any) {
+  await driver.pause(1000); // 화면 전환 시작 대기
+  // ProgressBar가 사라질 때까지 폴링 (최대 10초)
+  for (let i = 0; i < 20; i++) {
+    try {
+      const pb = driver.$('android=new UiSelector().className("android.widget.ProgressBar")');
+      if (!(await pb.isExisting())) break;
+    } catch {
+      break;
+    }
+    await driver.pause(500);
+  }
+  await driver.pause(1000); // 화면 안정화 대기
 }
 
 // ─────────────────────────────────────────────
@@ -317,8 +184,13 @@ export async function captureScreen(driver: any, label: string) {
 export async function tapMenuItemOnce(driver: any, _tab: string, item: string): Promise<void> {
   const el = await findNative(driver, item);
   if (!el) throw new Error(`"${item}" 를 찾을 수 없음`);
-  await el.click();
-  await driver.pause(3000);
+  setNavActive(true);
+  try {
+    await el.click();
+  } finally {
+    setNavActive(false);
+  }
+  await waitForLoad(driver);
 }
 
 export async function navigateAndCapture(
@@ -331,7 +203,12 @@ export async function navigateAndCapture(
   const el = await findNative(driver, item, maxScroll);
   if (!el) throw new Error(`"${item}" 를 찾을 수 없음`);
 
-  await el.click();
+  setNavActive(true);
+  try {
+    await el.click();
+  } finally {
+    setNavActive(false);
+  }
   await captureScreen(driver, `${tab}_${item}`);
   await driver.pause(2000);
 

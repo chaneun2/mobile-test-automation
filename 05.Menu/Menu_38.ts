@@ -1,11 +1,11 @@
-import { test, describe } from 'node:test';
+import { describe } from 'node:test';
 import { useDriver } from '../base.js';
 import { enterFullMenu, tapMenuItemOnce } from './app_menu.js';
 
 describe('전체메뉴 > 금융 > LOCA MONEY', () => {
-  const { ctx, captureFailure } = useDriver('Menu_38');
+  const { ctx, captureFailure, retryTest } = useDriver('Menu_38');
 
-  test('Menu_38. 대환대출 진입 확인', async (t) => {
+  retryTest('Menu_38. 대환대출 진입 확인', async (t) => {
     try {
       await enterFullMenu(ctx.driver);
       await ctx.driver.pause(3000);

@@ -713,13 +713,18 @@
         loadReporter();
 
         if (scriptId === 'all:daily') {
-          // exit 99 = 누적 fail 5건 초과로 조기 중단
-          const aborted = msg.exitCode === 99;
-          const reportUrl = aborted ? '/api/combined-report' : '/api/combined-report?sendTeams=true';
-          const reportLabel = aborted
+          // exit 0 = 정상 완료 → Teams 전송
+          // exit 99 = 누적 fail 5건 초과 조기 중단 → Teams 전송 안 함
+          // exit null/기타 = 수동 중지 또는 오류 → Teams 전송 안 함
+          const normalExit = msg.exitCode === 0;
+          const aborted    = msg.exitCode === 99;
+          const reportUrl  = normalExit ? '/api/combined-report?sendTeams=true' : '/api/combined-report';
+          const reportLabel = normalExit
+            ? '─── 전체 일일점검 합산 리포트 생성 중... ───\n'
+            : aborted
             ? '─── [조기 중단] 실행된 케이스까지 리포트 생성 중 (Teams 전송 없음)... ───\n'
-            : '─── 전체 일일점검 합산 리포트 생성 중... ───\n';
-          appendLog('\n' + reportLabel, aborted ? 'warn' : 'info');
+            : '─── [수동 중지] 실행된 케이스까지 리포트 생성 중 (Teams 전송 없음)... ───\n';
+          appendLog('\n' + reportLabel, normalExit ? 'info' : 'warn');
           try {
             const r = await fetch(reportUrl, { method: 'POST' });
             const d = await r.json();
