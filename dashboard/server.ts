@@ -116,7 +116,7 @@ async function uploadToTeamsChannel(token: string, fileBuffer: Buffer, fileName:
 /**
  * Teams 채널에 점검 결과 메시지 게시
  * Graph API: POST /teams/{id}/channels/{id}/messages
- * 메시지 형식: HTML 테이블 (PASS/FAIL 건수 + 파일 링크)
+ * 메시지 형식: 제목 + PASS/FAIL 총합 + 실패 항목 (또는 전체 통과) + 파일 링크
  */
 async function postChannelMessage(
   token: string,
@@ -229,18 +229,6 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
   'test:menu:mystore':  { hidden: true, name: '전체메뉴 - 내 가게 탭', cmd: ['node', '--import', 'tsx/esm', '--test-name-pattern', '전체메뉴 진입|내 가게 탭', '05.Menu/menu_test.ts'] },
 
   // ── 02.Login ──────────────────────────────────────────────────
-  /**
-   * 테스트 실행용 — Log_01~23 순차 실행 후 Excel 생성 (Teams 전송 없음)
-   * 완료 시 index.html에서 /api/combined-report 자동 호출 (Teams 전송 없음)
-   * reporter/Log_01~23 전체 삭제 후 실행 → 리포트에 실행한 케이스만 포함됨
-   */
-  'log:15-23': {
-    name: '로그인_테스트(1~23)',
-    cmd: ['sh', '-c', [
-      `rm -rf ${Array.from({ length: 23 }, (_, i) => `reporter/Log_${String(i + 1).padStart(2, '0')}`).join(' ')}`,
-      ...Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`),
-    ].join(' ; ')],
-  },
   'log:test': {
     name: '전체 테스트(로그인+메뉴) — 팀즈 전송 없음',
     cmd: ['sh', '-c', [
@@ -390,7 +378,7 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
       'node --import tsx/esm 05.Menu/Menu_75.ts',
     ].join(' ; ')],
   },
-  'menu:01': { hidden: true, name: 'Menu_01. 카드매니저 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_01.ts'] },
+  'menu:01': { hidden: true, name: 'Menu_01. 내 카드 실적·혜택 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_01.ts'] },
   'menu:02': { hidden: true, name: 'Menu_02. 이용대금명세서 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_02.ts'] },
   'menu:03': { hidden: true, name: 'Menu_03. 결제예정금액 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_03.ts'] },
   'menu:04': { hidden: true, name: 'Menu_04. 이용내역(매출전표) (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_04.ts'] },
@@ -440,21 +428,21 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
   'menu:48': { hidden: true, name: 'Menu_48. 즉시/직장인/사업자대출 내역조회 (금융 > 비회원 신용대출)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_48.ts'] },
   'menu:49': { hidden: true, name: 'Menu_49. 임대주택전세대출 (금융 > 일반대출)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_49.ts'] },
   'menu:50': { hidden: true, name: 'Menu_50. 로카숲투어 (혜택 > 로카 투어)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_50.ts'] },
-  'menu:51': { hidden: true, name: 'Menu_51. 혜택플러스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_51.ts'] },
+  'menu:51': { hidden: true, name: 'Menu_51. 단독제휴 혜택 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_51.ts'] },
   'menu:52': { hidden: true, name: 'Menu_52. 혜택리포트 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_52.ts'] },
   'menu:53': { hidden: true, name: 'Menu_53. 캘린더 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_53.ts'] },
   'menu:54': { hidden: true, name: 'Menu_54. 로카쓰고 돌려받기 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_54.ts'] },
-  'menu:55': { hidden: true, name: 'Menu_55. 머니모아 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_55.ts'] },
+  'menu:55': { hidden: true, name: 'Menu_55. 쿠팡 행운박스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_55.ts'] },
   'menu:56': { hidden: true, name: 'Menu_56. TOUCH (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_56.ts'] },
   'menu:57': { hidden: true, name: 'Menu_57. 포인트 조회 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_57.ts'] },
   'menu:58': { hidden: true, name: 'Menu_58. 내 주변 혜택 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_58.ts'] },
   'menu:59': { hidden: true, name: 'Menu_59. 진행중 이벤트 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_59.ts'] },
-  'menu:60': { hidden: true, name: 'Menu_60. 발견 콘텐츠 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_60.ts'] },
+  'menu:60': { hidden: true, name: 'Menu_60. 친구에게 카드추천(이벤트) (혜택 > 이벤트)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_60.ts'] },
   'menu:61': { hidden: true, name: 'Menu_61. 로카파트너스 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_61.ts'] },
   'menu:62': { hidden: true, name: 'Menu_62. LGU+ 5G 무제한 요금제 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_62.ts'] },
   'menu:63': { hidden: true, name: 'Menu_63. 롯데멤버스 카드 L.POINT 미리적립 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_63.ts'] },
   'menu:64': { hidden: true, name: 'Menu_64. 티빙 이용권 (혜택 > 로카 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_64.ts'] },
-  'menu:65': { hidden: true, name: 'Menu_65. 고유가 피해지원금 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_65.ts'] },
+  'menu:65': { hidden: true, name: 'Menu_65. 신용카드 동반성장상품권 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_65.ts'] },
   'menu:66': { hidden: true, name: 'Menu_66. 국가바우처 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_66.ts'] },
   'menu:67': { hidden: true, name: 'Menu_67. 교육급여바우처 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_67.ts'] },
   'menu:68': { hidden: true, name: 'Menu_68. 경차유류세환급 (혜택 > 정부지원 혜택)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_68.ts'] },
@@ -512,7 +500,8 @@ app.post('/api/run/:scriptId', (req, res) => {
   writeFileSync(userInfoFile, JSON.stringify({ name, birth, sex, cardpw, pw, pw2, mobile, phone, jumin, cardno, expiry, cvc, userid, userpw, userpw2 }));
 
   const env = { ...process.env, USER_INFO_FILE: userInfoFile };
-  const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT, env });
+  const proc = spawn(script.cmd[0], script.cmd.slice(1), { cwd: ROOT, env, detached: true });
+  proc.unref();
   run.proc = proc;
 
   proc.stdout.on('data', (data: Buffer) => run.logs.push(data.toString()));
@@ -553,8 +542,8 @@ app.post('/api/stop/:runId', (req, res) => {
     res.status(404).json({ error: 'Not found' });
     return;
   }
-  if (run.proc && !run.done) {
-    run.proc.kill('SIGTERM');
+  if (run.proc && !run.done && run.proc.pid) {
+    try { process.kill(-run.proc.pid, 'SIGKILL'); } catch {}
   }
   res.json({ ok: true });
 });

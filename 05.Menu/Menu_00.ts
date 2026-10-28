@@ -104,14 +104,14 @@ describe('앱 완전 초기화 > 정상 등록·로그인 > 전체메뉴 진입 
       await ctx.driver.pause(10000);
 
       // 전체메뉴 버튼 클릭
-      const fullMenuBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(6)');
+      await ctx.driver.pause(10000);
+      const fullMenuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
       await fullMenuBtn.waitForDisplayed({ timeout: 10000 });
       await fullMenuBtn.click();
-      await ctx.driver.pause(3000);
 
       // 전체메뉴 화면 노출 확인
       const menuCategory = ctx.driver.$('android=new UiSelector().text("카드")');
-      await menuCategory.waitForDisplayed({ timeout: 10000 });
+      await menuCategory.waitForDisplayed({ timeout: 15000 });
       menuShown = await menuCategory.isDisplayed();
       await captureSuccess(t.name);
     } catch (err) {

@@ -27,7 +27,7 @@ export async function enterFullMenu(driver: any) {
   const tabEl = await driver.$('android=new UiSelector().text("카드")');
   await tabEl.waitForDisplayed({ timeout: 12000 }); // 전체메뉴 렌더링 지연 대응 (8s→12s)
   // 탭 헤더가 아닌 실제 메뉴 항목이 accessibility tree에 등록될 때까지 대기
-  const firstItem = driver.$('android=new UiSelector().descriptionContains("카드매니저")');
+  const firstItem = driver.$('android=new UiSelector().descriptionContains("내 카드 실적·혜택")');
   await firstItem.waitForExist({ timeout: 10000 });
   console.log('[전체메뉴] ✓ 진입 완료');
 }
@@ -37,7 +37,7 @@ export async function enterFullMenu(driver: any) {
 // ─────────────────────────────────────────────
 
 const DESC_MAP: Record<string, string> = {
-  '카드매니저':              '카드매니저, 카드 실적·혜택 ',
+  '내 카드 실적·혜택':        '내 카드 실적·혜택 ',
   '정기결제':                '정기결제, 생활요금·유료서비스(케어)·구독',
   '플랜할인':                '플랜할인, LOCA·계열사·제휴사',
   'Weekly 자동결제':         'Weekly 자동결제, 매주 화요일',
@@ -48,7 +48,7 @@ const DESC_MAP: Record<string, string> = {
   '보유카드조회':            '보유카드조회, 일시정지·비밀번호 등록 및 변경',
   '결제계좌 변경':           '결제계좌 변경, 계좌변경',
   '알림 서비스':             '알림 서비스, 카드사용알림·크레딧케어/플러스',
-  '로카숲투어':              '로카숲투어, 숲길 따라 미션 즐기고 띵코인 받기',
+  '로카숲투어':              '로카숲투어, 숲길 따라 미션 즐기고 머니 받기',
   '캘린더':                  '캘린더, 내 일정·금융 일정',
   '포인트 조회':             '포인트 조회 , 조회·사용·전환',
   '로카파트너스':            '로카파트너스, 내 카드값 해결 방법',

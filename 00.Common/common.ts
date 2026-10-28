@@ -71,7 +71,7 @@ export async function doMoAuthSend(driver: Browser): Promise<void> {
   const sendBtn = driver.$('//android.widget.ImageView[@resource-id="com.samsung.android.messaging:id/send_button_icon"]');
   await sendBtn.waitForDisplayed({ timeout: 15000 });
   await sendBtn.click();
-  await driver.pause(2000);
+  await driver.pause(5000);
   await driver.activateApp('com.lcacApp');
 }
 

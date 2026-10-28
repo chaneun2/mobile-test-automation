@@ -14,13 +14,14 @@
     "test:my": "node --import tsx/esm my/my_test.ts",
     "test:cs": "node --import tsx/esm cs/cs_test.ts",
     "test:menu": "node --import tsx/esm 05.Menu/menu_test.ts",
-    "dashboard": "node --import tsx/esm dashboard/server.ts"
+    "dashboard": "node --env-file=.env --import tsx/esm dashboard/server.ts"
   },
   "//": "디바이스 여러 대일 때: npm run test:pay --device=R3CW70JR8LH",
   "dependencies": {
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "playwright": "^1.53.0",
+    "pptxgenjs": "^4.0.1",
     "webdriverio": "^9.15.0",
     "xlsx": "^0.18.5"
   },
