@@ -87,6 +87,8 @@ describe('앱 초기화 > 정상 등록 > 간편번호 입력 완료 > 생체인
       // MO 문자 전송 후 로카앱 복귀
       await doMoAuthSend(ctx.driver);
 
+      await ctx.driver.pause(2000);
+
       // 카드 비밀번호 입력
       await enterCardPw(ctx.driver, cardpw);
 

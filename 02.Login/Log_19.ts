@@ -21,16 +21,18 @@ describe('앱 재시작 > 자동로그인 OFF > 간편번호 로그인 > 홈 화
       // 홈 화면(하단 네비게이션) 완전 로딩 대기 후 전체메뉴 클릭
       const homeFooter = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/main_footer")');
       await homeFooter.waitForDisplayed({ timeout: 20000 });
-      await ctx.driver.pause(10000);
+      await ctx.driver.pause(3000);
 
-      // 전체메뉴 좌표 클릭
-      await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
-        .move({ duration: 0, x: 1007, y: 170 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
-      await ctx.driver.pause(5000);
+      // 전체메뉴 버튼 클릭
+      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+      await menuBtn.waitForDisplayed({ timeout: 12000 });
+      await menuBtn.click();
+      await ctx.driver.pause(2000);
 
-      // 설정 좌표 클릭
-      await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
-        .move({ duration: 0, x: 1002, y: 164 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
+      // 설정 버튼 클릭
+      const settingMenu = ctx.driver.$('//android.widget.TextView[@text="설정"]');
+      await settingMenu.waitForDisplayed({ timeout: 10000 });
+      await settingMenu.click();
       await ctx.driver.pause(5000);
 
       // 자동로그인 체크박스 ON이면 OFF로 변경
@@ -44,13 +46,13 @@ describe('앱 재시작 > 자동로그인 OFF > 간편번호 로그인 > 홈 화
       const autoLoginConfirmBtn = ctx.driver.$('id=com.lcacApp:id/bt_loca_confirm');
       await autoLoginConfirmBtn.waitForDisplayed({ timeout: 10000 });
       await autoLoginConfirmBtn.click();
-      await ctx.driver.pause(1000);
+      await ctx.driver.pause(4000);
 
       // ── 2단계: 앱 재시작 > 간편번호 입력 > 홈 화면 진입 ───────────
       await ctx.driver.terminateApp('com.lcacApp');
       await ctx.driver.pause(500);
       await ctx.driver.activateApp('com.lcacApp');
-      await ctx.driver.pause(2000);
+      await ctx.driver.pause(5000);
 
       // 간편번호 입력 (자동로그인 OFF 상태 → 간편번호 로그인 화면)
       for (const digit of simplePin) {
@@ -58,7 +60,7 @@ describe('앱 재시작 > 자동로그인 OFF > 간편번호 로그인 > 홈 화
         await key.waitForDisplayed({ timeout: 5000 });
         await key.click();
       }
-      await ctx.driver.pause(1000);
+      await ctx.driver.pause(3000);
 
       // 홈 화면 진입 확인
       const homeNavBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/main_footer"]/android.view.View/android.view.View[1]');

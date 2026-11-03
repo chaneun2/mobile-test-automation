@@ -19,7 +19,7 @@ describe('시작하기 > 앱 실행 점검', () => {
       if (await agreePopup.isExisting() && await agreePopup.isDisplayed()) {
         const agreeBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
         if (await agreeBtn.isExisting()) await agreeBtn.click();
-        await ctx.driver.pause(500);
+        await ctx.driver.pause(5000);
       }
 
       // 2. 알림 허용 팝업 처리
@@ -34,7 +34,7 @@ describe('시작하기 > 앱 실행 점검', () => {
       const permissionView = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(1)');
       if (await permissionView.isExisting() && await permissionView.isDisplayed()) {
         await permissionView.click();
-        await ctx.driver.pause(500);
+        await ctx.driver.pause(5000);
       }
 
       // 4. 전화 권한 허용 팝업 처리
@@ -42,7 +42,7 @@ describe('시작하기 > 앱 실행 점검', () => {
       if (await phonePopup.isExisting() && await phonePopup.isDisplayed()) {
         const allowPhoneBtn = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/permission_allow_button")');
         if (await allowPhoneBtn.isExisting()) await allowPhoneBtn.click();
-        await ctx.driver.pause(500);
+        await ctx.driver.pause(5000);
       }
 
       // 이름 입력란 노출 확인

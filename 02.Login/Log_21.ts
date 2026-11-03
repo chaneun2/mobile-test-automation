@@ -16,7 +16,7 @@ describe('간편번호 연속 오입력(5회) > 간편번호 재설정 얼럿 �
         const confirmBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
         await confirmBtn.waitForDisplayed({ timeout: 10000 });
         await confirmBtn.click();
-        await ctx.driver.pause(500);
+        await ctx.driver.pause(3000);
 
         // 잘못된 간편번호 입력: 111111
         for (const digit of '111111') {
@@ -24,7 +24,7 @@ describe('간편번호 연속 오입력(5회) > 간편번호 재설정 얼럿 �
           await key.waitForDisplayed({ timeout: 5000 });
           await key.click();
         }
-        await ctx.driver.pause(1000);
+        await ctx.driver.pause(3000);
       }
 
       // 5회 오입력 후 간편번호 재설정 얼럿 확인 버튼 노출 확인
