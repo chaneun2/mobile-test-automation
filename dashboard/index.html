@@ -712,7 +712,7 @@
         loadArtifacts();
         loadReporter();
 
-        if (scriptId === 'all:daily' || scriptId === 'menu:resume-45') {
+        if (scriptId === 'all:daily' || scriptId === 'menu:resume-45' || scriptId === 'menu:resume-29') {
           // exit 0 = 정상 완료 → Teams 전송
           // exit 99 = 누적 fail 5건 초과 조기 중단 → Teams 전송 안 함
           // exit null/기타 = 수동 중지 또는 오류 → Teams 전송 안 함

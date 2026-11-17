@@ -32,7 +32,7 @@ export async function navigateToCreditCardApply(driver: any) {
   console.log('[1] 신용카드 신청 화면 진입 중...');
 
   // 전체 메뉴 클릭
-  const menuBtn = await driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+  const menuBtn = await driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
   await menuBtn.waitForDisplayed();
   await menuBtn.click();
 

@@ -92,20 +92,40 @@ describe('앱 완전 초기화 > 정상 등록·로그인 > 전체메뉴 진입 
 
       // 간편번호 2회 입력
       await enterSimplePin(ctx.driver, simplePin);
+      await ctx.driver.pause(2000);
 
       // 지문인증 팝업 닫기 (노출 시)
       const cancelBtn = ctx.driver.$('id=com.samsung.android.biometrics.app.setting:id/button_cancel');
       if (await cancelBtn.isExisting()) await cancelBtn.click();
+      await ctx.driver.pause(9000);
 
       // 앱 재시작 후 10초 대기
       await ctx.driver.terminateApp('com.lcacApp');
       await ctx.driver.pause(500);
       await ctx.driver.activateApp('com.lcacApp');
-      await ctx.driver.pause(10000);
+      await ctx.driver.pause(5000);
+
+
+            // 체크박스 > 다음 > 확인 (앱 리뉴얼 후 추가된 화면)
+      const checkbox = ctx.driver.$('//android.widget.TextView[@text="전체 동의"]');
+      const checkboxExists = await checkbox.waitForExist({ timeout: 10000 }).then(() => true).catch(() => false);
+      if (checkboxExists) {
+        await checkbox.waitForDisplayed({ timeout: 5000 });
+        await checkbox.click();
+        await ctx.driver.pause(5000);
+        const nextBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(9)');
+        await nextBtn.waitForDisplayed({ timeout: 5000 });
+        await nextBtn.click();
+        await ctx.driver.pause(5000);
+        const agreeBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(2)');
+        await agreeBtn.waitForDisplayed({ timeout: 5000 });
+        await agreeBtn.click();
+        await ctx.driver.pause(4000);
+      }
 
       // 전체메뉴 버튼 클릭
       await ctx.driver.pause(10000);
-      const fullMenuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+      const fullMenuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
       await fullMenuBtn.waitForDisplayed({ timeout: 10000 });
       await fullMenuBtn.click();
 

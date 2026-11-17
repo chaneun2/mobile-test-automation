@@ -23,7 +23,7 @@ describe('롯데카드 카드신청 테스트', () => {
   test('2. 돋보기 아이콘 클릭 (카드 검색 화면으로 이동)', async (t) => {
     try {
       await ctx.driver.pause(2000);
-      await ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]').click();
+      await ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]').click();
       await ctx.driver.pause(2000);
     } catch (err) {
       await captureFailure(t.name);

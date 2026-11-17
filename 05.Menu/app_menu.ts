@@ -15,7 +15,7 @@ mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 export async function enterFullMenu(driver: any) {
   console.log('[전체메뉴] 진입 중...');
   const menuBtn = await driver.$(
-    '//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]'
+    '//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]'
   );
   await menuBtn.waitForDisplayed({ timeout: 12000 }); // 앱 로딩 지연 대응 (5s→12s)
   setNavActive(true);
@@ -24,6 +24,7 @@ export async function enterFullMenu(driver: any) {
   } finally {
     setNavActive(false);
   }
+  await driver.pause(1500);
   const tabEl = await driver.$('android=new UiSelector().text("카드")');
   await tabEl.waitForDisplayed({ timeout: 12000 }); // 전체메뉴 렌더링 지연 대응 (8s→12s)
   // 탭 헤더가 아닌 실제 메뉴 항목이 accessibility tree에 등록될 때까지 대기
@@ -46,7 +47,7 @@ const DESC_MAP: Record<string, string> = {
   '이용한도':                '이용한도, 상향·하향',
   '상품권·기프트카드':       '상품권·기프트카드, 사용등록·내역조회',
   '보유카드조회':            '보유카드조회, 일시정지·비밀번호 등록 및 변경',
-  '결제계좌 변경':           '결제계좌 변경, 계좌변경',
+  '결제계좌 변경':           '결제계좌 조회·변경, 계좌변경',
   '알림 서비스':             '알림 서비스, 카드사용알림·크레딧케어/플러스',
   '로카숲투어':              '로카숲투어, 숲길 따라 미션 즐기고 머니 받기',
   '캘린더':                  '캘린더, 내 일정·금융 일정',

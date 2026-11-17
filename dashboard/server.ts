@@ -378,6 +378,13 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
       'node --import tsx/esm 05.Menu/Menu_75.ts',
     ].join(' ; ')],
   },
+  'menu:resume-29': {
+    name: '전체메뉴_29번부터 이어서',
+    cmd: ['sh', '-c', [
+      ...Array.from({ length: 47 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 29).padStart(2, '0')}.ts`),
+    ].join(' ; ')],
+  },
+
   'menu:01': { hidden: true, name: 'Menu_01. 내 카드 실적·혜택 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_01.ts'] },
   'menu:02': { hidden: true, name: 'Menu_02. 이용대금명세서 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_02.ts'] },
   'menu:03': { hidden: true, name: 'Menu_03. 결제예정금액 (카드 > 이용내역)', cmd: ['node', '--import', 'tsx/esm', '05.Menu/Menu_03.ts'] },

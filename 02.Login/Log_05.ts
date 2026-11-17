@@ -25,11 +25,36 @@ describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 OFF 점검', ()
           await key.waitForDisplayed({ timeout: 5000 });
           await key.click();
         }
-        await ctx.driver.$('id=com.lcacApp:id/vp_main').waitForDisplayed({ timeout: 10000 });
+        await ctx.driver.pause(2000);
+
+        // 지문인증 팝업 취소 (노출 시)
+        const biometricCancel = ctx.driver.$('id=com.samsung.android.biometrics.app.setting:id/button_negative');
+        if (await biometricCancel.isExisting()) await biometricCancel.click();
+        await ctx.driver.pause(1000);
       }
 
+      // 앱 알림 동의 팝업 — PIN 로그인 여부와 무관하게 체크 (홈 화면 위에 뜰 수 있음)
+      const agreeCheckbox = ctx.driver.$('//android.widget.TextView[@text="전체 동의"]');
+      const agreePopupExists = await agreeCheckbox.waitForExist({ timeout: 5000 }).then(() => true).catch(() => false);
+      if (agreePopupExists) {
+        await agreeCheckbox.waitForDisplayed({ timeout: 3000 });
+        await agreeCheckbox.click();
+        await ctx.driver.pause(500);
+        const nextBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(9)');
+        await nextBtn.waitForDisplayed({ timeout: 5000 });
+        await nextBtn.click();
+        await ctx.driver.pause(500);
+        const agreeBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(2)');
+        await agreeBtn.waitForDisplayed({ timeout: 5000 });
+        await agreeBtn.click();
+        await ctx.driver.pause(1000);
+      }
+
+      // 홈 화면 대기
+      await ctx.driver.$('id=com.lcacApp:id/vp_main').waitForDisplayed({ timeout: 10000 });
+
       // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭
-      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
       await menuBtn.waitForDisplayed({ timeout: 12000 });
       await menuBtn.click();
       await ctx.driver.pause(2000);

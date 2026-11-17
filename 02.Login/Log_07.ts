@@ -27,12 +27,30 @@ describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 ON 점검', () 
           await key.waitForDisplayed({ timeout: 5000 });
           await key.click();
         }
+        await ctx.driver.pause(2000);
+
+        // 앱 알림 동의 팝업 (앱 리뉴얼 후 추가된 화면)
+        const checkbox = ctx.driver.$('//android.widget.TextView[@text="전체 동의"]');
+        const checkboxExists = await checkbox.waitForExist({ timeout: 5000 }).then(() => true).catch(() => false);
+        if (checkboxExists) {
+          await checkbox.click();
+          await ctx.driver.pause(500);
+          const nextBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(9)');
+          await nextBtn.waitForDisplayed({ timeout: 5000 });
+          await nextBtn.click();
+          await ctx.driver.pause(500);
+          const agreeBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(2)');
+          await agreeBtn.waitForDisplayed({ timeout: 5000 });
+          await agreeBtn.click();
+          await ctx.driver.pause(1000);
+        }
+
         // PIN 입력 후 홈 화면 진입 대기
         await ctx.driver.$('id=com.lcacApp:id/vp_main').waitForDisplayed({ timeout: 10000 });
       }
 
       // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭
-      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
       await menuBtn.waitForDisplayed({ timeout: 12000 });
       await menuBtn.click();
       await ctx.driver.pause(2000);

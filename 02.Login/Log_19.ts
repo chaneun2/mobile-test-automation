@@ -24,7 +24,7 @@ describe('앱 재시작 > 자동로그인 OFF > 간편번호 로그인 > 홈 화
       await ctx.driver.pause(3000);
 
       // 전체메뉴 버튼 클릭
-      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[5]');
+      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
       await menuBtn.waitForDisplayed({ timeout: 12000 });
       await menuBtn.click();
       await ctx.driver.pause(2000);

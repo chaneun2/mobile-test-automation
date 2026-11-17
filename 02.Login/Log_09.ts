@@ -14,15 +14,10 @@ describe('설정 > 앱 등록계정 초기화 > 얼럿 팝업 노출 점검', ()
       await ctx.driver.activateApp('com.lcacApp');
       await ctx.driver.pause(2000);
 
-      // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭 (미발견 시 좌표 클릭으로 대체)
-      try {
-        const menuBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(6)');
-        await menuBtn.waitForDisplayed({ timeout: 10000 });
-        await menuBtn.click();
-      } catch {
-        await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
-          .move({ duration: 0, x: 1007, y: 170 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
-      }
+      // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭
+      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
+      await menuBtn.waitForDisplayed({ timeout: 10000 });
+      await menuBtn.click();
 
       // 전체메뉴에서 "설정" 버튼 직접 클릭 (미발견 시 좌표 클릭으로 대체)
       try {
