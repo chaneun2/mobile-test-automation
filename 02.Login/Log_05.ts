@@ -40,11 +40,11 @@ describe('시작하기 > 전체메뉴 > 설정 > 자동로그인 OFF 점검', ()
         await agreeCheckbox.waitForDisplayed({ timeout: 3000 });
         await agreeCheckbox.click();
         await ctx.driver.pause(500);
-        const nextBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(9)');
+        const nextBtn = ctx.driver.$('//android.widget.TextView[@text="다음"]');
         await nextBtn.waitForDisplayed({ timeout: 5000 });
         await nextBtn.click();
         await ctx.driver.pause(500);
-        const agreeBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(2)');
+        const agreeBtn = ctx.driver.$('//android.widget.TextView[@text="확인"]');
         await agreeBtn.waitForDisplayed({ timeout: 5000 });
         await agreeBtn.click();
         await ctx.driver.pause(1000);

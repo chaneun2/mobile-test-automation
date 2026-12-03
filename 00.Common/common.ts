@@ -128,7 +128,8 @@ export async function enterCardPw(driver: Browser, cardpw: string): Promise<void
   _keypadActive = true;
   try {
     for (const digit of cardpw) {
-      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      // ImageView(간편번호) 또는 TextView(카드비번) 모두 대응하도록 클래스 무관 셀렉터 사용
+      const key = driver.$(`android=new UiSelector().description("${digit}")`);
       await key.waitForDisplayed({ timeout: 10000 });
       await key.click();
     }

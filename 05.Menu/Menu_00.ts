@@ -26,6 +26,15 @@ describe('앱 완전 초기화 > 정상 등록·로그인 > 전체메뉴 진입 
         await ctx.driver.pause(500);
       }
 
+      // 앱 최초 실행 추가 동의 팝업 처리 (신규)
+      const initConfirmBtn = ctx.driver.$('//android.widget.Button[@resource-id="com.lcacApp:id/bt_loca_confirm"]');
+      const initConfirmExists = await initConfirmBtn.waitForExist({ timeout: 5000 }).then(() => true).catch(() => false);
+      if (initConfirmExists) {
+        await initConfirmBtn.waitForDisplayed({ timeout: 3000 });
+        await initConfirmBtn.click();
+        await ctx.driver.pause(500);
+      }
+
       // 알림 허용 팝업
       const notiPopup = ctx.driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/content_container")');
       if (await notiPopup.isExisting() && await notiPopup.isDisplayed()) {
@@ -113,11 +122,11 @@ describe('앱 완전 초기화 > 정상 등록·로그인 > 전체메뉴 진입 
         await checkbox.waitForDisplayed({ timeout: 5000 });
         await checkbox.click();
         await ctx.driver.pause(5000);
-        const nextBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(9)');
+        const nextBtn = ctx.driver.$('//android.widget.TextView[@text="다음"]');
         await nextBtn.waitForDisplayed({ timeout: 5000 });
         await nextBtn.click();
         await ctx.driver.pause(5000);
-        const agreeBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(2)');
+        const agreeBtn = ctx.driver.$('//android.widget.TextView[@text="확인"]');
         await agreeBtn.waitForDisplayed({ timeout: 5000 });
         await agreeBtn.click();
         await ctx.driver.pause(4000);

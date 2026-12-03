@@ -17,16 +17,25 @@ export async function enterFullMenu(driver: any) {
   const menuBtn = await driver.$(
     '//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]'
   );
-  await menuBtn.waitForDisplayed({ timeout: 12000 }); // 앱 로딩 지연 대응 (5s→12s)
-  setNavActive(true);
-  try {
-    await menuBtn.click();
-  } finally {
-    setNavActive(false);
+  await menuBtn.waitForDisplayed({ timeout: 12000 }); // 앱 로딩 지연 대응
+  // 최대 3번 재시도 — 클릭이 씹혀 메뉴가 안 열리는 경우 대응
+  let menuOpened = false;
+  for (let i = 0; i < 3; i++) {
+    setNavActive(true);
+    try {
+      await menuBtn.click();
+    } finally {
+      setNavActive(false);
+    }
+    await driver.pause(1500);
+    menuOpened = await driver.$('android=new UiSelector().text("카드")')
+      .waitForDisplayed({ timeout: 4000 }).then(() => true).catch(() => false);
+    if (menuOpened) break;
+    console.log(`[전체메뉴] 메뉴 미열림 → 재시도 (${i + 1}/3)`);
+    await driver.pause(1000);
   }
-  await driver.pause(1500);
-  const tabEl = await driver.$('android=new UiSelector().text("카드")');
-  await tabEl.waitForDisplayed({ timeout: 12000 }); // 전체메뉴 렌더링 지연 대응 (8s→12s)
+  const tabEl = driver.$('android=new UiSelector().text("카드")');
+  await tabEl.waitForDisplayed({ timeout: 5000 });
   // 탭 헤더가 아닌 실제 메뉴 항목이 accessibility tree에 등록될 때까지 대기
   const firstItem = driver.$('android=new UiSelector().descriptionContains("내 카드 실적·혜택")');
   await firstItem.waitForExist({ timeout: 10000 });
@@ -38,7 +47,7 @@ export async function enterFullMenu(driver: any) {
 // ─────────────────────────────────────────────
 
 const DESC_MAP: Record<string, string> = {
-  '내 카드 실적·혜택':        '내 카드 실적·혜택 ',
+  '내 카드 실적·혜택':        '내 카드 실적·혜택',
   '정기결제':                '정기결제, 생활요금·유료서비스(케어)·구독',
   '플랜할인':                '플랜할인, LOCA·계열사·제휴사',
   'Weekly 자동결제':         'Weekly 자동결제, 매주 화요일',
@@ -53,8 +62,8 @@ const DESC_MAP: Record<string, string> = {
   '캘린더':                  '캘린더, 내 일정·금융 일정',
   '포인트 조회':             '포인트 조회 , 조회·사용·전환',
   '로카파트너스':            '로카파트너스, 내 카드값 해결 방법',
-  '항공':                    '항공, 최저가 보상제·가격 알림 서비스',
-  '호텔':                    '호텔, 최저가 보상제',
+  // '항공':                    '항공, 최저가 보상제·가격 알림 서비스',  // 메뉴 미노출
+  // '호텔':                    '호텔, 최저가 보상제',                   // 메뉴 미노출
   '띵크어스':                '띵크어스, 세상을 바꾸는 가치있는 생각',
   '내 가게 Selly 홈':        '내 가게 Selly 홈, 개인사업자플랫폼',
 };

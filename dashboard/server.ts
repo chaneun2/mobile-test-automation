@@ -379,9 +379,9 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
     ].join(' ; ')],
   },
   'menu:resume-29': {
-    name: '전체메뉴_29번부터 이어서',
+    name: '전체메뉴_1번부터 이어서',
     cmd: ['sh', '-c', [
-      ...Array.from({ length: 47 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 29).padStart(2, '0')}.ts`),
+      ...Array.from({ length: 75 }, (_, i) => `node --import tsx/esm 05.Menu/Menu_${String(i + 1).padStart(2, '0')}.ts`),
     ].join(' ; ')],
   },
 
