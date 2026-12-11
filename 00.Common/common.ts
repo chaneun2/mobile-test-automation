@@ -61,15 +61,20 @@ export async function doMoAuthStart(driver: Browser, info: {
   await driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth').waitForDisplayed();
   await driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth').click();
 
+  // MO 발신 확인 버튼 — 클릭 시 Samsung Messages 앱으로 전환됨 (충분한 로딩 시간 필요)
   const authcheck = driver.$('id=com.lcacApp:id/buttonBottomSheet');
-  await authcheck.waitForDisplayed({ timeout: 10000 });
+  await authcheck.waitForDisplayed({ timeout: 30000 });
   await authcheck.click();
 }
 
 /** MO 인증 SMS 전송 (수정 없이) 후 앱 복귀 */
 export async function doMoAuthSend(driver: Browser): Promise<void> {
-  const sendBtn = driver.$('//android.widget.ImageView[@resource-id="com.samsung.android.messaging:id/send_button_icon"]');
-  await sendBtn.waitForDisplayed({ timeout: 15000 });
+  // Samsung Messages 앱 로딩 대기 (전체 동의 후 인증 클릭 후 앱 전환 시간 확보)
+  await driver.pause(4000);
+
+  // 전송 버튼 — ImageView 클래스 고정 XPath 대신 resourceId만으로 탐색 (클래스 변경 대응)
+  const sendBtn = driver.$('android=new UiSelector().resourceId("com.samsung.android.messaging:id/send_button_icon")');
+  await sendBtn.waitForDisplayed({ timeout: 30000 });
   await sendBtn.click();
   await driver.pause(5000);
   await driver.activateApp('com.lcacApp');

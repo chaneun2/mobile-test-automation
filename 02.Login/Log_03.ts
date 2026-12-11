@@ -1,39 +1,46 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { useDriver } from '../base.js';
-import { doMoAuthSend } from '../00.Common/common.js';
 
-describe('시작하기 > 인증요청 > 문자 전송 > 앱 복귀 점검', () => {
-  // Log_02 종료 상태(인증요청 버튼 화면)에서 앱 재시작 없이 이어서 진행
+import { getUserInfo } from '../user-input.js';
+
+const { pw: simplePin } = await getUserInfo();
+
+describe('인증 > 내 명의 인증 > 간편번호 설정', () => {
+  // Log_02 종료 상태(간편번호 설정 페이지)에서 이어서 진행
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_03', { noReset: true });
 
-  test('Log_03-1. 인증요청 > 휴대폰 인증 동의 > 확인 > 인증문자 전송 후 로카앱 복귀', async (t) => {
-    let appPackage = '';
+  test('Log_03-1. 인증 > 내 명의 인증 > 간편번호 설정', async (t) => {
+    let biometricShown = false;
     try {
-      // 인증요청 버튼 클릭
-      const requestAuthBtn = ctx.driver.$('id=com.lcacApp:id/buttonRequestAuth');
-      await requestAuthBtn.waitForDisplayed({ timeout: 10000 });
-      await requestAuthBtn.click();
+      // 선행 조건: 앱 최초 실행 상태 > 휴대폰 인증 완료 > MO 인증 완료 > 카드 비밀번호 입력 완료
+      // (Log_02 종료 후 간편번호 설정 페이지 진입 상태)
 
-      // 휴대폰 인증 이용약관 동의 버튼 클릭
-      const termsBtn = ctx.driver.$('id=com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth');
-      await termsBtn.waitForDisplayed({ timeout: 10000 });
-      await termsBtn.click();
+      // 2. 카드 비밀번호 4자리 입력 > 간편번호 설정 2회(자동로그인 ON 또는 OFF)
+      // 카드 비밀번호 서버 처리 후 PIN 키패드 렌더링까지 대기
+      // PIN 설정 키패드는 ImageView가 아닐 수 있으므로 클래스 무관 description() 셀렉터 사용
+      const firstKey = ctx.driver.$('android=new UiSelector().description("1")');
+      await firstKey.waitForDisplayed({ timeout: 20000 });
 
-      // 휴대폰 인증 안내 바텀시트 확인 버튼 클릭
-      const confirmBtn = ctx.driver.$('id=com.lcacApp:id/buttonBottomSheet');
-      await confirmBtn.waitForDisplayed({ timeout: 10000 });
-      await confirmBtn.click();
+      // 간편번호 2회 입력 (신규 설정)
+      for (let round = 0; round < 2; round++) {
+        for (const digit of simplePin) {
+          const key = ctx.driver.$(`android=new UiSelector().description("${digit}")`);
+          await key.waitForDisplayed({ timeout: 10000 });
+          await key.click();
+        }
+        if (round === 0) await ctx.driver.pause(1000);
+      }
 
-      // 문자메시지 앱으로 전환 후 MO 인증 문자 전송, 로카앱으로 복귀
-      await doMoAuthSend(ctx.driver);
-
-      appPackage = await ctx.driver.getCurrentPackage();
+      // 기대결과: 지문등록 페이지 노출되어야 함
+      const biometricDialog = ctx.driver.$('android=new UiSelector().resourceId("com.samsung.android.biometrics.app.setting:id/id_prompt_dialog")');
+      await biometricDialog.waitForDisplayed({ timeout: 15000 });
+      biometricShown = await biometricDialog.isDisplayed();
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
-    assert.strictEqual(appPackage, 'com.lcacApp', `인증 완료 후 로카앱으로 복귀되지 않음. actual: "${appPackage}"`);
+    assert.ok(biometricShown, '간편번호 설정 2회 입력 후 지문등록 페이지가 노출되지 않음');
   });
 });

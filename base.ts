@@ -174,15 +174,33 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
     try { await ctx.driver.stopRecordingScreen(); } catch {}
   });
 
+  // driver.takeScreenshot()이 불가한 경우(앱 종료 후 instrumentation 크래시 등) ADB로 대체
+  async function adbScreencap(destPath: string): Promise<boolean> {
+    try {
+      const deviceId = await getDeviceId();
+      const pngBuffer = execSync(`adb -s ${deviceId} exec-out screencap -p`, { timeout: 10000 });
+      writeFileSync(destPath, pngBuffer);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // PASS 스크린샷 저장 → reporter/{suite}/screenshots/
   async function captureSuccess(testName: string) {
     successCaptured = true; // afterEach의 중복 captureSuccess 호출 억제
-    await ctx.driver.pause(2000); // 화면 안정화 대기
+    await ctx.driver.pause(2000).catch(() => {}); // 화면 안정화 대기 (driver 죽어도 무시)
     const ts = kstTimestamp();
     const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
     const logs = flushLogs();
-    const screenshot = await ctx.driver.takeScreenshot();
-    writeFileSync(join(screenshotsDir, `${safeName}_${ts}.png`), screenshot, 'base64');
+    const pngPath = join(screenshotsDir, `${safeName}_${ts}.png`);
+    try {
+      const screenshot = await ctx.driver.takeScreenshot();
+      writeFileSync(pngPath, screenshot, 'base64');
+    } catch {
+      // instrumentation 크래시(앱 종료 등) 시 ADB screencap으로 폴백
+      await adbScreencap(pngPath);
+    }
     writeFileSync(join(screenshotsDir, `${safeName}_${ts}.log`), logs);
     _origLog(`[PASS] reporter/${suite}/screenshots/${safeName}_${ts}.png`);
   }
@@ -194,13 +212,18 @@ export function useDriver(suite = 'general', options: { noReset?: boolean } = {}
     const ts = kstTimestamp();
     const safeName = testName.replace(/[\s/·()\[\]]+/g, '_');
     const logs = flushLogs();
+    const pngPath = join(failuresDir, `${safeName}_${ts}.png`);
 
     try {
       const screenshot = await ctx.driver.takeScreenshot();
-      writeFileSync(join(failuresDir, `${safeName}_${ts}.png`), screenshot, 'base64');
+      writeFileSync(pngPath, screenshot, 'base64');
       _origLog(`[FAIL] 스크린샷 저장: reporter/${suite}/failures/${safeName}_${ts}.png`);
     } catch (ssErr) {
       _origError(`[FAIL] 스크린샷 실패 (${testName}):`, ssErr);
+      // instrumentation 크래시 시 ADB screencap으로 폴백
+      if (await adbScreencap(pngPath)) {
+        _origLog(`[FAIL] ADB 스크린샷 저장: reporter/${suite}/failures/${safeName}_${ts}.png`);
+      }
     }
 
     try {

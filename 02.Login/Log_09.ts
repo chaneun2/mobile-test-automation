@@ -1,52 +1,64 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { useDriver } from '../base.js';
-describe('설정 > 앱 등록계정 초기화 > 얼럿 팝업 노출 점검', () => {
-  // Log_08 종료 상태(자동로그인 ON, 홈 화면)에서 앱 재시작 없이 이어서 진행
+
+describe('인증 > 내 명의 휴대폰이 아니라면 > 계좌인증 > 1원 인증 오류', () => {
+  // Log_08 종료 상태(계좌인증 화면)에서 이어서 진행
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_09', { noReset: true });
 
-  test('Log_09-1. 앱 재실행 후 설정 > 앱 등록계정 초기화 선택 시 얼럿 팝업 노출', async (t) => {
-    let alertPopupShown = false;
+  test('Log_09-1. 인증 > 내 명의 휴대폰이 아니라면 > 계좌인증 > 1원 인증 오류', async (t) => {
+    let errorPopupShown = false;
+    let dailyLimitPopupShown = false;
     try {
-      // 앱 재실행 — 자동로그인 ON 상태이므로 홈 화면으로 바로 진입
-      await ctx.driver.terminateApp('com.lcacApp');
-      await ctx.driver.pause(500);
-      await ctx.driver.activateApp('com.lcacApp');
+      // 선행 조건: Log_08 종료 후 계좌인증 화면 노출 상태
+
+      // 1. 다음 버튼 탭
+      const nextBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_appcard_account_cert_bottom_auth")');
+      await nextBtn.waitForDisplayed({ timeout: 10000 });
+      await nextBtn.click();
+      await ctx.driver.pause(1000);
+
+      // 2. 1원 송금 요청 버튼 탭
+      const oneWonBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_bottom_sheet_one_won_cert_req")');
+      await oneWonBtn.waitForDisplayed({ timeout: 10000 });
+      await oneWonBtn.click();
       await ctx.driver.pause(2000);
 
-      // 홈 화면 우상단 전체메뉴(햄버거) 버튼 클릭
-      const menuBtn = ctx.driver.$('//androidx.compose.ui.platform.ComposeView[@resource-id="com.lcacApp:id/cv_main_header"]/android.view.View/android.view.View/android.view.View[4]');
-      await menuBtn.waitForDisplayed({ timeout: 10000 });
-      await menuBtn.click();
+      // 3. 분기: 계좌인증 불가 팝업(일 3회 한도 초과) vs 정상 OTP 입력 화면
+      const certInput = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/et_bottom_sheet_add_cert_code_input_number")');
+      const certInputShown = await certInput.waitForDisplayed({ timeout: 5000 }).then(() => true).catch(() => false);
 
-      // 전체메뉴에서 "설정" 버튼 직접 클릭 (미발견 시 좌표 클릭으로 대체)
-      try {
-        const settingMenu = ctx.driver.$('//android.widget.TextView[@text="설정"]');
-        await settingMenu.waitForDisplayed({ timeout: 5000 });
-        await settingMenu.click();
-      } catch {
-        await ctx.driver.action('pointer', { parameters: { pointerType: 'touch' } })
-          .move({ duration: 0, x: 1002, y: 164 }).down({ button: 0 }).pause(50).up({ button: 0 }).perform();
+      if (!certInputShown) {
+        // 계좌인증 불가 팝업 (하루 3회 한도 초과) → 확인 버튼 클릭 후 pass
+        const dailyLimitConfirmBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
+        await dailyLimitConfirmBtn.waitForDisplayed({ timeout: 10000 });
+        dailyLimitPopupShown = await dailyLimitConfirmBtn.isDisplayed();
+        await captureSuccess(t.name);
+        await dailyLimitConfirmBtn.click();
+        await ctx.driver.pause(500);
+      } else {
+        // 정상 케이스: 인증번호 입력란에 임의값(0000) 입력 — 오류 팝업 유도
+        await certInput.click();
+        await certInput.setValue('0000');
+        await ctx.driver.pause(500);
+
+        // 기대결과: 인증번호 오류 팝업 노출되어야 함
+        const errorConfirmBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
+        await errorConfirmBtn.waitForDisplayed({ timeout: 10000 });
+        errorPopupShown = await errorConfirmBtn.isDisplayed();
+        await captureSuccess(t.name);
+
+        // 오류 팝업 확인 버튼 클릭
+        await errorConfirmBtn.click();
+        await ctx.driver.pause(500);
       }
-
-      // 설정 화면 최하단까지 스크롤
-      await ctx.driver.$('android=new UiScrollable(new UiSelector().scrollable(true)).scrollToEnd(10)').waitForExist({ timeout: 10000 });
-      await ctx.driver.pause(500);
-
-      // '앱 등록계정 초기화' 텍스트 버튼 클릭
-      const resetMenu = ctx.driver.$('id=com.lcacApp:id/tv_setting_accound_reset');
-      await resetMenu.waitForDisplayed({ timeout: 5000 });
-      await resetMenu.click();
-
-      // 얼럿 팝업(안내 다이얼로그) 메시지 노출 확인
-      const alertMessage = ctx.driver.$('id=com.lcacApp:id/tv_loca_message');
-      await alertMessage.waitForDisplayed({ timeout: 10000 });
-      alertPopupShown = await alertMessage.isDisplayed();
-      await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
-    assert.ok(alertPopupShown, '앱 등록계정 초기화 선택 후 얼럿 팝업이 노출되지 않음');
+    assert.ok(
+      errorPopupShown || dailyLimitPopupShown,
+      '1원 송금 요청 후 오류 팝업 또는 계좌인증 불가 팝업이 노출되지 않음'
+    );
   });
 });

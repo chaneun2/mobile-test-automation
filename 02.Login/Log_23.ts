@@ -1,64 +1,52 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { useDriver } from '../base.js';
-import { getUserInfo } from '../user-input.js';
-import { enterSimplePin } from '../00.Common/common.js';
 
-const { name: userName, birth: userBirth, sex, mobile, pw2: simplePin2 } = await getUserInfo();
-
-describe('간편번호 재설정 > 본인인증 > 간편번호 재설정 완료 화면 노출 점검', () => {
-  // Log_22 종료 상태(간편번호 설정 화면)에서 앱 재시작 없이 이어서 진행
+describe('로그인 > 전체메뉴 로그아웃 후 자동로그인 OFF 확인', () => {
   const { ctx, captureFailure, captureSuccess } = useDriver('Log_23', { noReset: true });
 
-  test('Log_23-1. 이름/주민번호/통신사 입력 > 인증 요청 > 동의 > 간편번호 재입력 > 설정 완료 화면 노출', async (t) => {
-    let completeShown = false;
+  test('Log_23-1. 로그인 > 전체메뉴 로그아웃 후 자동로그인 OFF 확인', async (t) => {
+    let autoLoginOffShown = false;
     try {
-      // 이름 입력
-      const nameInput = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/lcet_mobile_phone_auth_name")');
-      await nameInput.waitForDisplayed({ timeout: 10000 });
-      await nameInput.click();
-      await nameInput.setValue(userName);
-
-      // 주민번호 앞자리(생년월일) 입력
-      const birthInput = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/et_mobile_phone_auth_front_resident_registration_number")');
-      await birthInput.waitForDisplayed({ timeout: 5000 });
-      await birthInput.click();
-      await birthInput.setValue(userBirth);
-
-      // 주민번호 뒷자리 성별 입력 (일반 키패드 — pressKeyCode 사용)
-      const sexLayout = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/ll_mobile_phone_auth_back_resident_registration_number")');
-      await sexLayout.waitForDisplayed({ timeout: 5000 });
-      await sexLayout.click();
+      // 1. 앱 재실행
+      await ctx.driver.terminateApp('com.lcacApp');
       await ctx.driver.pause(500);
-      await ctx.driver.pressKeyCode(parseInt(sex) + 7); // '1'→8, '2'→9 (Android KeyEvent.KEYCODE_1=8)
+      await ctx.driver.activateApp('com.lcacApp');
+      await ctx.driver.pause(3000);
 
-      // 통신사 선택
-      const carrierOption = ctx.driver.$(`android=new UiSelector().text("${mobile}")`);
-      await carrierOption.waitForDisplayed({ timeout: 10000 });
-      await carrierOption.click();
+      // 홈 화면 대기
+      const homeScreen = ctx.driver.$('id=com.lcacApp:id/vp_main');
+      await homeScreen.waitForDisplayed({ timeout: 15000 });
 
-      // 인증 요청 버튼 클릭
-      const authRequestBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_mobile_phone_auth_bottom_auth")');
-      await authRequestBtn.waitForDisplayed({ timeout: 10000 });
-      await authRequestBtn.click();
+      // 2. 전체메뉴 버튼 클릭
+      const menuBtn = ctx.driver.$('android=new UiSelector().className("android.view.View").instance(7)');
+      await menuBtn.waitForDisplayed({ timeout: 10000 });
+      await menuBtn.click();
+      await ctx.driver.pause(1500);
 
-      // 전체 동의 후 인증 버튼 클릭
-      const termsAuthBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_bottom_sheet_mobile_phone_terms_auth")');
-      await termsAuthBtn.waitForDisplayed({ timeout: 10000 });
-      await termsAuthBtn.click();
+      // 3. 화면 가장 하단으로 스크롤 → 로그아웃 버튼 노출 후 클릭
+      const logoutBtn = ctx.driver.$('android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().description("로그아웃"))');
+      await logoutBtn.waitForExist({ timeout: 15000 });
+      await ctx.driver.pause(500);
+      await logoutBtn.click();
+      await ctx.driver.pause(1000);
 
-      // 간편번호 2회 입력 (재설정)
-      await enterSimplePin(ctx.driver, simplePin2);
+      // 로그아웃 확인 팝업이 있으면 확인 버튼 클릭
+      const confirmBtn = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/bt_loca_confirm")');
+      if (await confirmBtn.isExisting().catch(() => false)) {
+        await confirmBtn.click();
+        await ctx.driver.pause(2000);
+      }
 
-      // 간편번호 설정되었습니다. 화면 노출 확인
-      const completeMsg = ctx.driver.$('android=new UiSelector().resourceId("com.lcacApp:id/tv_default_setting_complete_msg")');
-      await completeMsg.waitForDisplayed({ timeout: 15000 });
-      completeShown = await completeMsg.isDisplayed();
+      // 기대결과: 자동로그인 OFF 상태로 노출되어야 함
+      const autoLoginOff = ctx.driver.$('android=new UiSelector().text("OFF")');
+      await autoLoginOff.waitForDisplayed({ timeout: 10000 });
+      autoLoginOffShown = await autoLoginOff.isDisplayed();
       await captureSuccess(t.name);
     } catch (err) {
       await captureFailure(t.name);
       throw err;
     }
-    assert.ok(completeShown, '간편번호 재설정 후 완료 화면이 노출되지 않음');
+    assert.ok(autoLoginOffShown, '로그아웃 후 자동로그인 OFF 상태가 노출되지 않음');
   });
 });
