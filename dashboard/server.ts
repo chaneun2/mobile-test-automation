@@ -245,6 +245,10 @@ const SCRIPTS: Record<string, { name: string; cmd: string[]; hidden?: boolean }>
     name: 'Log_06~23',
     cmd: ['sh', '-c', Array.from({ length: 18 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 6).padStart(2, '0')}.ts`).join(' ; ')],
   },
+  'log:17-23': {
+    name: 'Log_15~23 (테스트)',
+    cmd: ['sh', '-c', Array.from({ length: 9 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 15).padStart(2, '0')}.ts`).join(' ; ')],
+  },
   'log:daily': {
     name: '로그인_일일점검',
     cmd: ['sh', '-c', Array.from({ length: 23 }, (_, i) => `node --import tsx/esm 02.Login/Log_${String(i + 1).padStart(2, '0')}.ts`).join(' ; ')],

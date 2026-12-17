@@ -148,12 +148,13 @@ export async function enterSimplePin(driver: Browser, pin: string): Promise<void
   _keypadActive = true;
   try {
     for (const digit of pin) {
-      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      const key = driver.$(`android=new UiSelector().description("${digit}")`);
       await key.waitForDisplayed({ timeout: 10000 });
       await key.click();
     }
+    await driver.pause(500);
     for (const digit of pin) {
-      const key = driver.$(`//android.widget.ImageView[@content-desc="${digit}"]`);
+      const key = driver.$(`android=new UiSelector().description("${digit}")`);
       await key.waitForDisplayed({ timeout: 10000 });
       await key.click();
     }
